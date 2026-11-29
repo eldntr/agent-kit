@@ -1,6 +1,6 @@
 # Agent Kit
 
-Domain-agnostic AI decision & evaluation agent built on **Next.js 15 (App Router)**, **React 19**, **MongoDB**, **OpenRouter (OpenAI-compatible SDK)**, **MCP (Model Context Protocol)**, and an isolated Linux/Python execution sandbox.
+Domain-agnostic AI decision & evaluation agent built on **Next.js 15 (App Router)**, **React 19**, **MongoDB**, **Redis (optional multi-instance coordination)**, **OpenRouter (OpenAI-compatible SDK)**, **MCP (Model Context Protocol)**, and an isolated Linux/Python execution sandbox.
 
 ---
 
@@ -20,22 +20,25 @@ src/
 ├── llm/                     # AI & Agent Runtime
 │   ├── client.ts            # OpenRouter client factory + retry & fallback model resilience
 │   ├── compactor.ts         # Token-aware conversation history auto-compaction
-│   ├── approval.ts          # Human-in-the-Loop (HITL) approval policy & pending store
+│   ├── approval.ts          # Distributed HITL approval gate (in-memory + Redis Pub/Sub)
 │   ├── types.ts             # Agent event & payload contracts
 │   ├── orchestrator/        # ReAct streaming loop, session-context, stream-turn, tool-executor, stage-gate, parser
 │   ├── tools/               # Modular built-in tools (skills, memory, todos, sandbox, search, subagent)
-│   └── mcp/                 # MCP client manager & tool output compactor
+│   └── mcp/                 # Resilient MCP client manager (timeout/abort cleanup) & output compactor
 ├── system/                  # Platform & Infrastructure
-│   ├── auth.ts              # HMAC-SHA256 session cookies + ak_ API key verification
-│   ├── config/              # app-manifest.ts (YAML loader) & env.ts (runtime config)
-│   ├── db/                  # MongoDB connection, domain repositories, seeds, and versioned migrations/
-│   ├── http/                # Edge-safe rate limiter & Zod request validation helpers
-│   ├── sandbox/             # Remote isolated Linux/Python sandbox runner & client
-│   └── automations/         # Webhook/cron execution engine, plugins & cron scheduler
+│   ├── auth.ts              # HMAC-SHA256 session cookies (with jti revocation) + scoped ak_ API keys
+│   ├── config/              # env.ts + modular YAML manifest loaders (manifest/)
+│   ├── db/                  # MongoDB connection, chat/ + catalog/ repositories, seeds, locked migrations/
+│   ├── http/                # Edge LRU rate limiter, Redis rate limiter, API handler wrapper & Zod validation
+│   ├── observability/       # Zero-dependency JSON logger + AsyncLocalStorage X-Request-ID propagation
+│   ├── redis/               # Optional ioredis client + subscriber for multi-instance scale-out
+│   ├── security/            # SSRF outbound URL guard + AES-256-GCM header encryption
+│   ├── sandbox/             # Remote isolated Linux/Python sandbox runner & hardened client
+│   └── automations/         # Webhook/cron execution engine, SSRF-guarded plugins & distributed UTC scheduler
 ├── shared/                  # Shared cross-layer TypeScript contracts (app-config, auth, automation, catalog, chat)
 ├── __tests__/               # Centralized unit & integration tests (client/, llm/, system/, integration/)
-├── middleware.ts            # Global /api/v1/* rate limiting, X-Request-ID tracing, CORS & security headers
-└── instrumentation.ts       # Node.js startup hook (cron automation scheduler)
+├── middleware.ts            # Security headers (CSP, HSTS), X-Request-ID, CORS, and Edge rate limiting
+└── instrumentation.ts       # Node.js startup hook (cron automation scheduler + SIGTERM/SIGINT graceful drain)
 ```
 
 ---
@@ -45,6 +48,7 @@ src/
 ### Prerequisites
 - **Node.js 22+** and **npm**
 - **MongoDB** (local or remote URI)
+- **Redis** *(optional for single-node dev; recommended for multi-instance production)*
 - **OpenRouter API Key** (or OpenAI-compatible endpoint configured in `config/app.yaml`)
 
 ### Quick Start
@@ -58,9 +62,9 @@ src/
    ```bash
    cp .env.example .env.local
    ```
-   Set at least `OPENROUTER_API_KEY` and `MONGODB_URI` in `.env.local`.
+   Set at least `OPENROUTER_API_KEY` and `MONGODB_URI` in `.env.local` (plus `AUTH_SECRET` >= 32 chars in production).
 
-3. **Run database migrations (optional — also runs automatically on first DB connection)**
+3. **Run database migrations (optional — also runs with distributed lock on startup)**
    ```bash
    npm run db:migrate
    ```
@@ -84,17 +88,25 @@ Most defaults are defined in `config/app.yaml` and `seeds/*.json` and can be ove
 | `OPENROUTER_MODEL` | `deepseek/deepseek-chat` | Default primary LLM model ID |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017` | MongoDB connection string |
 | `MONGODB_DB` | `decision_agent` | MongoDB database name |
-| `AUTH_SECRET` | Ephemeral random (dev) | HMAC-SHA256 secret for session cookies (**set in production**) |
+| `REDIS_URL` | `""` | Optional Redis URL for distributed rate limiting, HITL Pub/Sub, token revocation & cron locks |
+| `REDIS_KEY_PREFIX` | `agent_kit:` | Key namespace prefix in Redis |
+| `AUTH_SECRET` | Random dev fallback | HMAC-SHA256 secret (**required & >= 32 chars in production runtime**) |
 | `AUTH_REQUIRE_LOGIN` | `false` | Require authenticated session/API key on `/api/v1/*` |
-| `CORS_ALLOWED_ORIGINS` | Same-origin only | Comma-separated allowed CORS origins for `/api/v1/*` |
-| `CONFIG_DIR` | `./config` | Directory containing `app.yaml` and `tools.yaml` |
-| `SEEDS_DIR` | `./seeds` | Directory containing initial JSON/Markdown seeds |
+| `ENCRYPTION_KEY` | Derived from `AUTH_SECRET` | AES-256-GCM key for encrypting stored MCP server headers |
+| `ADMIN_USERS` | `""` | Comma-separated usernames allowed to edit global prompts & `'default'` automations |
+| `CORS_ALLOWED_ORIGINS` | Same-origin only | Comma-separated allowed CORS origins (`*` never allows credentials) |
+| `TRUSTED_PROXY_HOPS` | `0` | Number of trusted reverse-proxy hops when extracting client IP from `X-Forwarded-For` |
+| `ALLOW_PRIVATE_OUTBOUND_URLS` | `false` | Allow outbound MCP/webhook requests to private/loopback IPs (dev only) |
+| `SKIP_AUTO_MIGRATE` | `false` | Skip automatic startup migrations (e.g., when running `npm run db:migrate` as an init job) |
 | `SANDBOX_SERVICE_URL` | `http://localhost:18006` | Isolated Linux/Python sandbox service URL |
-| `SANDBOX_API_TOKEN` | `""` | Bearer token for sandbox service |
+| `SANDBOX_API_TOKEN` | `""` | Bearer token for sandbox service (**required in production runtime**) |
 | `SANDBOX_DEFAULT_RUNTIME` | `bash` | Default sandbox runtime (`bash` or `python`) |
 | `SANDBOX_TIMEOUT_MS` | `30000` | Sandbox command timeout (ms) |
 | `SERP_BASE_URL` | `http://localhost:18003` | Local SearXNG / SERP search endpoint |
-| `ENABLE_SCHEDULER` | `true` | Enable built-in 5-field cron automation scheduler |
+| `ENABLE_SCHEDULER` | `true` | Enable built-in UTC 5-field cron automation scheduler |
+| `SCHEDULER_MAX_CONCURRENT_RUNS` | `5` | Max concurrent cron automation executions per worker |
+| `SCHEDULER_RUN_TIMEOUT_MS` | `180000` | Abort timeout per scheduled automation execution (ms) |
+| `LOG_LEVEL` | `info` | Structured JSON log threshold (`debug`, `info`, `warn`, `error`) |
 
 ---
 
@@ -112,27 +124,13 @@ Most defaults are defined in `config/app.yaml` and `seeds/*.json` and can be ove
 | `npm run db:migrate` | Apply pending MongoDB schema/index migrations |
 | `npm run db:rollback` | Roll back the most recently applied MongoDB migration |
 
-GitHub Actions CI (`.github/workflows/ci.yml`) automatically runs `lint`, `typecheck`, `test`, and `build` on every push and pull request.
-
----
-
-## Docker (Production Multi-Stage Build)
-
-`Dockerfile` uses a 3-stage Next.js `standalone` build (`deps` → `builder` → non-root `node` `runner`) with a built-in container `HEALTHCHECK` against `/api/v1/health`.
-
-```bash
-docker build -t agent-kit:latest .
-
-docker run --rm -p 3000:3000 \
-  --env-file .env.local \
-  agent-kit:latest
-```
+GitHub Actions CI (`.github/workflows/ci.yml`) provisions **MongoDB 7** and **Redis 7** service containers and runs `lint`, `typecheck`, `test` (including live DB/Redis migration & atomicity tests), and `build` on every push and pull request.
 
 ---
 
 ## Security & Reliability Highlights
 
-- **Edge Middleware (`src/middleware.ts`)**: Enforces tiered fixed-window rate limiting on `/api/v1/*` (`20 req/min` on auth login/register, `60 req/min` on `/chat/stream` & automation triggers, `240 req/min` default), injects `X-Request-ID`, applies strict security headers, and enforces `CORS_ALLOWED_ORIGINS`.
-- **Zod Input Validation (`src/system/http/validation.ts`)**: Validates request payloads across auth, approvals, automations, sessions, memory, models, and skills routes before touching database repositories.
-- **Human-in-the-Loop (HITL) Gate (`src/llm/approval.ts`)**: Supports `off`, `side_effects` (default), and `all` tool confirmation modes with per-user ownership checks.
-- **Versioned Migrations (`src/system/db/migrations/`)**: Tracks applied schema/index migrations in MongoDB `_migrations` collection with idempotent `up` and safe `down` rollback support.
+- **Cross-Tenant Isolation & Strict Validation**: Authenticated identity (`auth.userId`) cannot be overridden by request payloads; strict Zod schemas strip unexpected internal fields (`depth`, `headless`) and validate identifiers/filenames against path traversal.
+- **SSRF & Secret Protection**: Outbound MCP and automation webhook URLs pass DNS/IP validation (`src/system/security/ssrf.ts`), MCP `headers` are encrypted at rest with AES-256-GCM and masked in API responses, and `AUTH_SECRET` fails fast in production.
+- **Distributed Multi-Instance Readiness**: Supports Redis-backed rate limiting, HITL approval Pub/Sub, session `jti` revocation, and UTC cron distributed lease locks with graceful MongoDB / bounded-LRU fallbacks.
+- **Observability & Versioned Migrations**: Emits structured JSON logs enriched automatically via `AsyncLocalStorage` (`request_id`, `user_id`), and guards schema migrations (`001_initial_indexes`, `002_query_indexes`) with a distributed MongoDB lock.

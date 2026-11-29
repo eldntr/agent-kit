@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSchedulerStatus } from '@/system/automations/cron-scheduler';
 import { getAppBranding } from '@/system/config/app-manifest';
 import { getDb } from '@/system/db/connection';
+import { logger } from '@/system/observability/logger';
 import { isRedisConfigured, pingRedis } from '@/system/redis/client';
 import { SANDBOX_ENGINE } from '@/system/sandbox/runner';
 
@@ -18,13 +19,13 @@ export async function GET() {
     await db.command({ ping: 1 });
     mongoOk = true;
   } catch (err) {
-    console.error('[Healthcheck] MongoDB ping failed:', err);
+    logger.error('Healthcheck MongoDB ping failed', { err });
   }
 
   if (redisConfigured) {
     redisOk = await pingRedis();
     if (redisOk === false) {
-      console.error('[Healthcheck] Redis ping failed');
+      logger.error('Healthcheck Redis ping failed');
     }
   }
 

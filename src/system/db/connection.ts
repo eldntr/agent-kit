@@ -1,5 +1,6 @@
 import { type Db, MongoClient } from 'mongodb';
 import { appConfig } from '../config/env';
+import { logger } from '../observability/logger';
 import { runPendingMigrations } from './migrations';
 import { seedInitialData } from './seed';
 
@@ -36,7 +37,7 @@ async function ensureInitialized(db: Db): Promise<void> {
       if (isProductionRuntime()) {
         throw err;
       }
-      console.warn('Database initialization warning:', err);
+      logger.warn('Database initialization warning', { err });
     });
   }
   await global._mongoInitPromise;

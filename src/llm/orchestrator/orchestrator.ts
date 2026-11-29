@@ -45,8 +45,10 @@ export function isToolAllowed(toolName: string, allowlist?: ReadonlyArray<string
     if (!pattern) continue;
     if (pattern === '*' || pattern === normalizedTarget) return true;
     if (pattern.endsWith(':*')) {
-      const prefix = pattern.slice(0, -1);
-      if (normalizedTarget.startsWith(prefix)) return true;
+      const ns = pattern.slice(0, -2);
+      if (normalizedTarget.startsWith(`${ns}_`) || normalizedTarget.startsWith(`${ns}:`)) {
+        return true;
+      }
     }
   }
   return false;

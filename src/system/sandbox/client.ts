@@ -2,6 +2,7 @@ import { appConfig } from '../config/env';
 import { ServicesRepository } from '../db/catalog-repo';
 import { SessionFilesRepository } from '../db/chat-repo';
 import { isSafeIdentifier, sanitizeFilename } from '../http/validation';
+import { logger } from '../observability/logger';
 
 export type RemoteSandboxRuntime = 'bash' | 'python';
 
@@ -57,7 +58,7 @@ async function persistChartArtifact(
 ): Promise<string | null> {
   if (!chart.filename || !chart.data_base64) return null;
   if (Buffer.byteLength(chart.data_base64, 'base64') > MAX_ARTIFACT_BYTES) {
-    console.warn(`[Sandbox] Skipping chart artifact '${chart.filename}': exceeds 5MB limit`);
+    logger.warn('Skipping chart artifact exceeding 5MB limit', { filename: chart.filename });
     return null;
   }
   const safeBase = sanitizeFilename(chart.filename);
@@ -162,7 +163,7 @@ export async function execInRemoteSandbox(params: {
         chartNotices.push(`[CHART_GENERATED: ${chartUrl}]`);
       }
     } catch (err) {
-      console.warn('[Sandbox] Failed to persist chart artifact:', err);
+      logger.warn('Failed to persist chart artifact', { sessionId: sid, err });
     }
   }
   if (chartNotices.length > 0) {
@@ -175,7 +176,7 @@ export async function execInRemoteSandbox(params: {
     const safeName = sanitizeFilename(file.filename);
     if (!safeName) continue;
     if (Buffer.byteLength(file.content, 'utf8') > MAX_ARTIFACT_BYTES) {
-      console.warn(`[Sandbox] Skipping file artifact '${safeName}': exceeds 5MB limit`);
+      logger.warn('Skipping file artifact exceeding 5MB limit', { filename: safeName });
       continue;
     }
     try {
@@ -189,7 +190,7 @@ export async function execInRemoteSandbox(params: {
       const url = buildSessionFileUrl(sid, saved.filename, uid);
       fileNotices.push(`[FILE_SAVED: ${saved.filename} | ${url}]`);
     } catch (err) {
-      console.warn('[Sandbox] Failed to persist file artifact:', err);
+      logger.warn('Failed to persist file artifact', { sessionId: sid, filename: safeName, err });
     }
   }
   if (fileNotices.length > 0) {
@@ -235,10 +236,14 @@ export async function uploadFileToRemoteSandbox(params: {
       signal: AbortSignal.timeout(Math.min(service.timeout_ms, 8000)),
     });
     if (!res.ok) {
-      console.warn(`[Sandbox] File sync HTTP ${res.status} for ${params.filename}`);
+      logger.warn('Sandbox file sync HTTP error', {
+        status: res.status,
+        filename: safeFilename,
+        sessionId: sid,
+      });
     }
   } catch (err) {
-    console.warn(`[Sandbox] File sync skipped for ${params.filename}:`, err);
+    logger.warn('Sandbox file sync skipped', { filename: safeFilename, sessionId: sid, err });
   }
 }
 
@@ -264,6 +269,6 @@ export async function deleteRemoteSessionSandbox(userId: string, sessionId: stri
       signal: AbortSignal.timeout(5000),
     });
   } catch (err) {
-    console.warn(`[Sandbox] Remote cleanup warning for session ${sid}:`, err);
+    logger.warn('Remote sandbox cleanup failed', { sessionId: sid, err });
   }
 }

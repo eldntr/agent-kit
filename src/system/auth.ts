@@ -3,6 +3,7 @@ import type { NextRequest, NextResponse } from 'next/server';
 import { appConfig } from './config/env';
 import { ApiKeysRepository } from './db/auth-repo';
 import { getDb } from './db/connection';
+import { setRequestLogFields } from './observability/logger';
 import { getRedisClient, redisKey } from './redis/client';
 
 export const SESSION_COOKIE_NAME = 'agent_kit_session';
@@ -235,7 +236,10 @@ function extractApiKeyFromHeaders(req: NextRequest): string | null {
 export async function resolveRequestAuth(
   req: NextRequest,
   requestedBodyUserId?: unknown,
-  requiredScope?: string
+  requiredScope?: string,
+  options?: {
+    checkRevoked?: (jti: string) => Promise<boolean>;
+  }
 ): Promise<RequestAuthResult> {
   const explicitApiKey = extractApiKeyFromHeaders(req);
   if (explicitApiKey) {
@@ -260,6 +264,7 @@ export async function resolveRequestAuth(
         status: 403,
       };
     }
+    setRequestLogFields({ userId: keyRecord.user_id });
     return {
       authenticated: true,
       userId: keyRecord.user_id,
@@ -272,7 +277,8 @@ export async function resolveRequestAuth(
   const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const sessionToken = verifySessionToken(cookieVal, appConfig.auth.sessionSecret);
   if (sessionToken) {
-    if (await isSessionTokenRevoked(sessionToken.jti)) {
+    const checkRevoked = options?.checkRevoked ?? isSessionTokenRevoked;
+    if (await checkRevoked(sessionToken.jti)) {
       return {
         authenticated: false,
         userId: 'default',
@@ -281,6 +287,7 @@ export async function resolveRequestAuth(
         status: 401,
       };
     }
+    setRequestLogFields({ userId: sessionToken.username });
     return {
       authenticated: true,
       userId: sessionToken.username,

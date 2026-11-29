@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { appConfig } from '../config/env';
 import { AutomationRepository } from '../db/automation-repo';
 import { closeDb, getDb } from '../db/connection';
+import { logger } from '../observability/logger';
 import { closeRedisClients, getRedisClient, redisKey } from '../redis/client';
 import { executeAutomationRun } from './executor';
 
@@ -353,7 +354,7 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
         signal: controller.signal,
       })
         .catch((err: any) => {
-          console.error(`[Scheduler] Cron automation '${auto.slug}' failed:`, err?.message || err);
+          logger.error('Cron automation failed', { slug: auto.slug, automationId: auto.id, err });
         })
         .finally(async () => {
           clearTimeout(timeoutHandle);
@@ -367,7 +368,7 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
       });
     }
   } catch (err: any) {
-    console.error('[Scheduler] Tick failed:', err?.message || err);
+    logger.error('Scheduler tick failed', { err });
   } finally {
     state.ticking = false;
   }

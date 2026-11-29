@@ -1,13 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
+import { withApiHandler } from '@/system/http/api-handler';
 import { createSessionSchema, parseJsonBody } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const rawLimit = Number(req.nextUrl.searchParams.get('limit') || '50');
@@ -17,20 +18,18 @@ export async function GET(req: NextRequest) {
       sessions: items,
       total: items.length,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to list sessions' }, { status: 500 });
-  }
+  });
 }
 
 export async function POST(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const parsed = await parseJsonBody(req, createSessionSchema);
     if (!parsed.ok) return parsed.response;
 
     const payload = parsed.data;
     const auth = await resolveRequestAuth(req, payload.user_id);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const initialModel = payload.model?.trim() ? payload.model.trim() : undefined;
@@ -41,10 +40,5 @@ export async function POST(req: NextRequest) {
       initialModel ? { model: initialModel } : undefined
     );
     return NextResponse.json(session);
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to create session' },
-      { status: 500 }
-    );
-  }
+  });
 }

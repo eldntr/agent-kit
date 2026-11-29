@@ -1,13 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { UserMemoryRepository } from '@/system/db/chat-repo';
+import { withApiHandler } from '@/system/http/api-handler';
 import { parseJsonBody, saveMemorySchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const query = req.nextUrl.searchParams.get('q') || '';
@@ -20,43 +21,43 @@ export async function GET(req: NextRequest) {
       memories,
       total: memories.length,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to list memories' }, { status: 500 });
-  }
+  });
 }
 
 export async function POST(req: NextRequest) {
-  try {
-    const parsed = await parseJsonBody(req, saveMemorySchema);
-    if (!parsed.ok) return parsed.response;
+  return withApiHandler(req, async () => {
+    try {
+      const parsed = await parseJsonBody(req, saveMemorySchema);
+      if (!parsed.ok) return parsed.response;
 
-    const body = parsed.data;
-    const auth = await resolveRequestAuth(req, body.user_id);
-    if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      const body = parsed.data;
+      const auth = await resolveRequestAuth(req, body.user_id);
+      if (auth.error) {
+        return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
+      }
+
+      const record = await UserMemoryRepository.saveMemory({
+        userId: auth.userId,
+        content: body.content,
+        category: body.category,
+        tags: body.tags,
+      });
+
+      return NextResponse.json({
+        success: true,
+        memory: record,
+      });
+    } catch (err: any) {
+      return NextResponse.json({ error: err?.message || 'Failed to save memory' }, { status: 400 });
     }
-
-    const record = await UserMemoryRepository.saveMemory({
-      userId: auth.userId,
-      content: body.content,
-      category: body.category,
-      tags: body.tags,
-    });
-
-    return NextResponse.json({
-      success: true,
-      memory: record,
-    });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to save memory' }, { status: 400 });
-  }
+  });
 }
 
 export async function DELETE(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const target = req.nextUrl.searchParams.get('id') || req.nextUrl.searchParams.get('q') || '';
@@ -69,7 +70,5 @@ export async function DELETE(req: NextRequest) {
       success: deletedCount > 0,
       deleted_count: deletedCount,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to delete memory' }, { status: 500 });
-  }
+  });
 }

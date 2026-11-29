@@ -1,5 +1,6 @@
 import { appConfig } from '../../system/config/env';
 import { ChatSessionRepository } from '../../system/db/chat-repo';
+import { logger } from '../../system/observability/logger';
 import {
   DEFAULT_TITLES,
   type AgentEvent,
@@ -93,14 +94,14 @@ export async function* loadTurnSessionContext(params: {
         }
       }
     } catch (err) {
-      console.warn('Failed to persist user message:', err);
+      logger.warn('Failed to persist user message', { sessionId, err });
     }
   }
 
   if (!persistedTurn && sessionId && sessionExistsInDb && shouldPersistSessionModel) {
     await ChatSessionRepository.updateSession(sessionId, {
       model: effModel,
-    }).catch((err) => console.warn('Failed to persist session model:', err));
+    }).catch((err) => logger.warn('Failed to persist session model', { sessionId, err }));
   }
 
   return {
@@ -143,6 +144,6 @@ export async function persistAssistantTurn(params: {
       usage: finalUsage,
     });
   } catch (err) {
-    console.warn('Failed to persist assistant response:', err);
+    logger.warn('Failed to persist assistant response', { sessionId, err });
   }
 }

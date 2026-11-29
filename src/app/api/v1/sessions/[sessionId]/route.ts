@@ -1,22 +1,19 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
+import { withApiHandler } from '@/system/http/api-handler';
 import { parseJsonBody, updateSessionSchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const { sessionId } = await context.params;
     const session = await ChatSessionRepository.getSession(sessionId);
-    if (!session) {
-      return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
-    }
-    const owner = String(session.user_id || 'default');
-    if (owner !== auth.userId) {
+    if (!session || String(session.user_id || 'default') !== auth.userId) {
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }
 
@@ -25,23 +22,18 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
       session,
       messages,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to load session details' },
-      { status: 500 }
-    );
-  }
+  });
 }
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const parsed = await parseJsonBody(req, updateSessionSchema);
     if (!parsed.ok) return parsed.response;
 
     const body = parsed.data;
     const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const { sessionId } = await context.params;
@@ -51,7 +43,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ sessi
     }
 
     const patch: Record<string, string> = {};
-
     if (typeof body.model === 'string') {
       const cleanModel = body.model.trim();
       if (!cleanModel || /\s/.test(cleanModel)) {
@@ -73,22 +64,17 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ sessi
       success: true,
       session: updated,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to update session' },
-      { status: 500 }
-    );
-  }
+  });
 }
 
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ sessionId: string }> }
 ) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const { sessionId } = await context.params;
@@ -102,10 +88,5 @@ export async function DELETE(
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }
     return NextResponse.json({ status: 'success', message: 'Session deleted' });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to delete session' },
-      { status: 500 }
-    );
-  }
+  });
 }

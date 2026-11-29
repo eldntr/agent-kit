@@ -3,6 +3,7 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { appConfig } from '../../system/config/env';
 import { MCPServerRepository } from '../../system/db/catalog-repo';
+import { logger } from '../../system/observability/logger';
 import { assertSafeOutboundUrl } from '../../system/security/ssrf';
 
 export interface MCPToolEntry {
@@ -175,9 +176,11 @@ async function loadMcpToolsWithDiagnostics(
         }
       } catch (err: any) {
         hadFailure = true;
-        console.warn(
-          `[MCP] Could not load tools from '${serverName}' (${srv.url}): ${err?.message || err}`
-        );
+        logger.warn('Could not load MCP server tools', {
+          server: serverName,
+          url: srv.url,
+          err,
+        });
       } finally {
         if (client) {
           try {
