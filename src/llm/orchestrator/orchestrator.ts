@@ -12,32 +12,23 @@ import type OpenAI from 'openai';
 import { getBuiltInToolsConfig } from '../../system/config/app-manifest';
 import { appConfig } from '../../system/config/env';
 import { ChatSessionRepository } from '../../system/db/chat-repo';
-import { createPendingApproval, doesToolRequireApproval, type ApprovalMode } from '../approval';
+import type { ApprovalMode } from '../approval';
 import { createOpenAIClient, createStreamWithRetryAndFallback, isAbortError } from '../client';
 import { compactConversationHistory } from '../compactor';
 import {
-  executeMcpToolCall,
   getSystemMcpTools,
   loadMcpToolsFromServers,
   type MCPToolEntry,
 } from '../mcp/client-manager';
-import { compactAndGuardToolOutput } from '../mcp/compactor';
 import { buildSessionAndBuiltinTools, type AgentToolDefinition } from '../tools';
-import {
-  DEFAULT_TITLES,
-  type AgentEvent,
-  type AgentUsageSummary,
-  type ChatStreamPayload,
-} from '../types';
+import type { AgentEvent, AgentUsageSummary, ChatStreamPayload } from '../types';
 import { prepareTurnAttachments } from './attachments';
 import { BlockAccumulator } from './block-accumulator';
-import {
-  assembleOpenAIMessages,
-  buildStageReminder,
-  buildSystemPromptSection,
-} from './prompt-builder';
+import { assembleOpenAIMessages, buildSystemPromptSection } from './prompt-builder';
+import { loadTurnSessionContext, persistAssistantTurn } from './session-context';
 import { getToolDomain, selectSingleStageToolBatch } from './stage-gate';
-import { StreamTagParser } from './stream-parser';
+import { consumeLlmStreamTurn } from './stream-turn';
+import { executeToolBatch } from './tool-executor';
 
 export async function* streamAgentChat(
   payload: ChatStreamPayload,
@@ -50,45 +41,18 @@ export async function* streamAgentChat(
   const depth = typeof payload.depth === 'number' ? payload.depth : 0;
 
   const accumulator = new BlockAccumulator();
-
-  // 1. Prepare conversation history (load from MongoDB if only latest message sent)
-  const incoming = Array.isArray(payload.messages) ? payload.messages : [];
-  let history = incoming.slice(-appConfig.agent.maxContextMessages);
-
-  if (sessionId && incoming.length <= 1) {
-    const stored = await ChatSessionRepository.getMessages(sessionId);
-    if (stored.length > 0) {
-      const prior = stored
-        .filter((m) => m.content)
-        .map((m) => ({ role: m.role, content: m.content }));
-      history = [...prior, ...incoming].slice(-appConfig.agent.maxContextMessages * 2);
-    }
-  }
-
-  // 2. Load session working memory, persisted model & existing todos
-  let sessionMemory: string[] = [];
-  let sessionModel: string | undefined;
-  let sessionExistsInDb = false;
-  if (sessionId) {
-    const sessionRec = await ChatSessionRepository.getSession(sessionId);
-    if (sessionRec) {
-      sessionExistsInDb = true;
-      if (sessionRec.memory) {
-        sessionMemory = [...sessionRec.memory];
-      }
-      if (sessionRec.todos) {
-        accumulator.collectedTodos = [...sessionRec.todos];
-      }
-      if (typeof sessionRec.model === 'string' && sessionRec.model.trim()) {
-        sessionModel = sessionRec.model.trim();
-      }
-    }
-  }
-
-  const requestedModel = payload.model?.trim() || sessionModel?.trim() || undefined;
   const { model: defaultModel, client } = createOpenAIClient();
-  const effModel = requestedModel || defaultModel;
-  const shouldPersistSessionModel = Boolean(sessionId && (payload.model?.trim() || !sessionModel));
+
+  // 1. Load session history, working memory, persisted model & persist incoming turn
+  const sessionCtx = yield* loadTurnSessionContext({
+    payload,
+    effUserId,
+    effModelFallback: defaultModel,
+    accumulator,
+  });
+  let history = sessionCtx.history;
+  const effModel = sessionCtx.sessionModel || defaultModel;
+
   const approvalMode: ApprovalMode =
     payload.approval_mode === 'off' ||
     payload.approval_mode === 'all' ||
@@ -96,48 +60,7 @@ export async function* streamAgentChat(
       ? payload.approval_mode
       : appConfig.agent.defaultApprovalMode;
 
-  // 3. Persist incoming user turn and auto-title new sessions
-  let persistedTurn = false;
-  if (sessionId && incoming.length > 0 && incoming[incoming.length - 1].role === 'user') {
-    try {
-      const userText = incoming[incoming.length - 1].content;
-      const session = await ChatSessionRepository.ensureSession(
-        sessionId,
-        'New chat',
-        effUserId,
-        shouldPersistSessionModel ? { model: effModel } : undefined
-      );
-      persistedTurn = true;
-      await ChatSessionRepository.addMessage({
-        session_id: sessionId,
-        user_id: effUserId,
-        role: 'user',
-        content: userText,
-      });
-
-      if (DEFAULT_TITLES.has(session.title)) {
-        const cleanTitle = userText.trim().replace(/\n/g, ' ').slice(0, 40);
-        if (cleanTitle) {
-          await ChatSessionRepository.updateSessionTitle(sessionId, cleanTitle);
-          yield {
-            step: 'session_meta',
-            session_id: sessionId,
-            title: cleanTitle,
-          };
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to persist user message:', err);
-    }
-  }
-
-  if (!persistedTurn && sessionId && sessionExistsInDb && shouldPersistSessionModel) {
-    await ChatSessionRepository.updateSession(sessionId, {
-      model: effModel,
-    }).catch((err) => console.warn('Failed to persist session model:', err));
-  }
-
-  // 4. Process uploaded attachments & token-aware context auto-compaction
+  // 2. Process uploaded attachments & token-aware context auto-compaction
   const { imageDataUrls, attachmentContextNote } = await prepareTurnAttachments({
     attachments: payload.attachments,
     sessionId,
@@ -160,12 +83,12 @@ export async function* streamAgentChat(
     };
   }
 
-  // 5. Build System Prompt + Session Memory + Long-Term User Memory + Matched Skills
+  // 3. Build System Prompt + Session Memory + Long-Term User Memory + Matched Skills
   const latestUserText = history.length > 0 ? history[history.length - 1].content || '' : '';
   const { basePrompt, contextBlocks, hasMatchedSkills } = await buildSystemPromptSection({
     systemPrompt: payload.system_prompt,
     customRules: payload.custom_rules,
-    sessionMemory,
+    sessionMemory: sessionCtx.sessionMemory,
     userId: effUserId,
     attachmentContextNote,
     extraContext: payload.extra_context,
@@ -173,7 +96,7 @@ export async function* streamAgentChat(
     activeSkills: payload.active_skills,
   });
 
-  // 6. Gather Session Tools (with bounded sub-agent runner) + MCP Tools
+  // 4. Gather Session Tools (with bounded sub-agent runner) + MCP Tools
   const subagentRunner =
     depth === 0
       ? async (subParams: {
@@ -241,23 +164,15 @@ export async function* streamAgentChat(
   const openAiTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     ...localTools.map((t) => ({
       type: 'function' as const,
-      function: {
-        name: t.name,
-        description: t.description,
-        parameters: t.parameters,
-      },
+      function: { name: t.name, description: t.description, parameters: t.parameters },
     })),
     ...[...mcpToolMap.values()].map((mt) => ({
       type: 'function' as const,
-      function: {
-        name: mt.prefixedName,
-        description: mt.description,
-        parameters: mt.inputSchema,
-      },
+      function: { name: mt.prefixedName, description: mt.description, parameters: mt.inputSchema },
     })),
   ];
 
-  // 7. Assemble OpenAI messages array (supporting multimodal images on final user turn)
+  // 5. Assemble OpenAI messages array & execution bounds
   const llmMessages = assembleOpenAIMessages({
     basePrompt,
     contextBlocks,
@@ -284,7 +199,7 @@ export async function* streamAgentChat(
   let usedFallback = false;
   let finalUsage: AgentUsageSummary | undefined;
 
-  // 8. Resilient Multi-Step ReAct Loop with HITL & Usage Accounting
+  // 6. Resilient Multi-Step ReAct Loop with HITL & Usage Accounting
   try {
     for (let iter = 0; iter < maxIters; iter++) {
       if (signal?.aborted) break;
@@ -311,80 +226,21 @@ export async function* streamAgentChat(
         yield { step: 'status', message: note };
       }
 
-      const parser = new StreamTagParser();
-      let assistantText = '';
-      const toolCallsMap = new Map<number, { id: string; name: string; arguments: string }>();
-
       const routeInitialSkillPlanToThought =
         iter === 0 && hasMatchedSkills && openAiTools.length > 0;
 
-      for await (const chunk of stream) {
-        if (signal?.aborted) break;
-
-        if (chunk.usage) {
-          totalPromptTokens += chunk.usage.prompt_tokens || 0;
-          totalCompletionTokens += chunk.usage.completion_tokens || 0;
-        }
-
-        const delta = chunk.choices?.[0]?.delta as any;
-        if (!delta) continue;
-
-        const reasoning = delta.reasoning_content || delta.reasoning;
-        if (reasoning) {
-          const cleanR = String(reasoning).replace(/<\/?think>/gi, '');
-          if (cleanR) {
-            accumulator.appendThought(cleanR);
-            yield { step: 'thought', content: cleanR };
-          }
-        }
-
-        const rawContent: string = delta.content || '';
-        if (rawContent) {
-          assistantText += rawContent;
-          const parsed = parser.feed(rawContent, routeInitialSkillPlanToThought);
-
-          for (const th of parsed.thoughts) {
-            accumulator.appendThought(th);
-            yield { step: 'thought', content: th };
-          }
-          for (const ans of parsed.answers) {
-            accumulator.appendTextBlock(ans);
-            yield { step: 'answer', delta: ans };
-          }
-        }
-
-        if (Array.isArray(delta.tool_calls)) {
-          for (const tc of delta.tool_calls) {
-            const idx = tc.index ?? 0;
-            const existing = toolCallsMap.get(idx) || {
-              id: tc.id || `call_${idx}_${Date.now()}`,
-              name: '',
-              arguments: '',
-            };
-            if (tc.id) existing.id = tc.id;
-            if (tc.function?.name) existing.name += tc.function.name;
-            if (tc.function?.arguments) {
-              existing.arguments += tc.function.arguments;
-            }
-            toolCallsMap.set(idx, existing);
-          }
-        }
-      }
+      const turnResult = yield* consumeLlmStreamTurn({
+        stream,
+        accumulator,
+        routeInitialSkillPlanToThought,
+        signal,
+      });
+      totalPromptTokens += turnResult.promptTokens;
+      totalCompletionTokens += turnResult.completionTokens;
 
       if (signal?.aborted) break;
 
-      const flushed = parser.flush(routeInitialSkillPlanToThought);
-      for (const th of flushed.thoughts) {
-        accumulator.appendThought(th);
-        yield { step: 'thought', content: th };
-      }
-      for (const ans of flushed.answers) {
-        accumulator.appendTextBlock(ans);
-        yield { step: 'answer', delta: ans };
-      }
-
-      const rawToolCalls = [...toolCallsMap.values()].filter((tc) => tc.name);
-      if (rawToolCalls.length === 0) {
+      if (turnResult.rawToolCalls.length === 0) {
         if (
           iter === 0 &&
           routeInitialSkillPlanToThought &&
@@ -397,201 +253,32 @@ export async function* streamAgentChat(
         break;
       }
 
-      const { activeBatch: toolCalls } = selectSingleStageToolBatch(rawToolCalls);
+      const { activeBatch: toolCalls } = selectSingleStageToolBatch(turnResult.rawToolCalls);
       const currentDomain = getToolDomain(toolCalls[0].name);
 
       llmMessages.push({
         role: 'assistant',
-        content: assistantText || null,
+        content: turnResult.assistantText || null,
         tool_calls: toolCalls.map((tc) => ({
           id: tc.id,
           type: 'function' as const,
-          function: {
-            name: tc.name,
-            arguments: tc.arguments || '{}',
-          },
+          function: { name: tc.name, arguments: tc.arguments || '{}' },
         })),
       });
 
-      for (let tIdx = 0; tIdx < toolCalls.length; tIdx++) {
-        if (signal?.aborted) break;
-
-        const tc = toolCalls[tIdx];
-        const isLastInBatch = tIdx === toolCalls.length - 1;
-        let parsedArgs: Record<string, any> = {};
-        try {
-          parsedArgs = tc.arguments ? JSON.parse(tc.arguments) : {};
-        } catch {
-          parsedArgs = { raw: tc.arguments };
-        }
-
-        const traceObj = {
-          id: tc.id,
-          tool: tc.name,
-          input: parsedArgs,
-          output: null as any,
-          status: 'running' as const,
-        };
-        accumulator.appendToolAction(traceObj);
-
-        yield {
-          step: 'action',
-          tool: tc.name,
-          input: parsedArgs,
-          id: tc.id,
-        };
-
-        if (tc.name !== 'manage_todos' && accumulator.collectedTodos.length > 0 && tIdx === 0) {
-          const runningIdx = accumulator.collectedTodos.findIndex(
-            (t) => t.status === 'in_progress'
-          );
-          if (runningIdx !== -1) {
-            accumulator.collectedTodos[runningIdx].status = 'completed';
-          }
-          const pendingIdx = accumulator.collectedTodos.findIndex(
-            (t) => !t.status || t.status === 'pending'
-          );
-          if (pendingIdx !== -1) {
-            accumulator.collectedTodos[pendingIdx].status = 'in_progress';
-          }
-          if (sessionId) {
-            await ChatSessionRepository.updateTodos(sessionId, accumulator.collectedTodos);
-          }
-          yield { step: 'todo', todos: [...accumulator.collectedTodos] };
-        }
-
-        // Configurable Human-in-the-Loop (HITL) Approval Gate
-        let rejectedOutput: string | null = null;
-        const needsApproval = doesToolRequireApproval({
-          toolName: tc.name,
-          mode: approvalMode,
-          explicitRequiresApproval: builtInToolOverrides[tc.name]?.requires_approval,
-        });
-
-        if (needsApproval) {
-          const { approvalId, promise } = createPendingApproval({
-            userId: effUserId,
-            sessionId: sessionId || 'ephemeral',
-            tool: tc.name,
-            input: parsedArgs,
-            signal,
-          });
-
-          yield {
-            step: 'approval_required',
-            approval_id: approvalId,
-            tool: tc.name,
-            input: parsedArgs,
-            id: tc.id,
-          };
-
-          const decision = await promise;
-          yield {
-            step: 'approval_resolved',
-            approval_id: approvalId,
-            tool: tc.name,
-            approved: decision.approved,
-            note: decision.note,
-            id: tc.id,
-          };
-
-          if (!decision.approved) {
-            rejectedOutput = JSON.stringify({
-              rejected_by_user: true,
-              tool: tc.name,
-              note: decision.note || 'Tool execution was rejected by user policy/approval.',
-            });
-          }
-        }
-
-        if (signal?.aborted) break;
-
-        let toolOutput: any;
-        if (rejectedOutput !== null) {
-          toolOutput = rejectedOutput;
-        } else {
-          const localTool = localToolMap.get(tc.name);
-          const mcpEntry = mcpToolMap.get(tc.name);
-
-          if (localTool) {
-            try {
-              toolOutput = await localTool.execute(parsedArgs);
-            } catch (err: any) {
-              toolOutput = `Tool execution error: ${err?.message || err}`;
-            }
-          } else if (mcpEntry) {
-            toolOutput = await executeMcpToolCall(mcpEntry, parsedArgs);
-          } else {
-            toolOutput = `Unknown tool: ${tc.name}`;
-          }
-        }
-
-        let parsedDict: any = null;
-        if (typeof toolOutput === 'object' && toolOutput !== null) {
-          parsedDict = toolOutput;
-        } else if (typeof toolOutput === 'string' && toolOutput.trim().startsWith('{')) {
-          try {
-            parsedDict = JSON.parse(toolOutput);
-          } catch {
-            parsedDict = null;
-          }
-        }
-
-        if (parsedDict && typeof parsedDict === 'object') {
-          if (parsedDict.type === 'todo_list' && Array.isArray(parsedDict.todos)) {
-            accumulator.collectedTodos = parsedDict.todos;
-            yield { step: 'todo', todos: parsedDict.todos };
-          } else if (parsedDict.type === 'session_memory' && Array.isArray(parsedDict.memory)) {
-            yield { step: 'memory', memory: parsedDict.memory };
-          }
-        }
-
-        const { compactedOutput, llmString } = compactAndGuardToolOutput(
-          tc.name,
-          toolOutput,
-          sessionId,
-          parsedArgs,
-          effUserId
-        );
-
-        accumulator.updateToolObservation(tc.id, compactedOutput, isLastInBatch);
-
-        if (tc.name !== 'manage_todos' && accumulator.collectedTodos.length > 0) {
-          const inProgressIdx = accumulator.collectedTodos.findIndex(
-            (t) => t.status === 'in_progress'
-          );
-          if (inProgressIdx !== -1) {
-            accumulator.collectedTodos[inProgressIdx].status = 'completed';
-            const nextPending = accumulator.collectedTodos.findIndex(
-              (t) => !t.status || t.status === 'pending'
-            );
-            if (nextPending !== -1 && !isLastInBatch) {
-              accumulator.collectedTodos[nextPending].status = 'in_progress';
-            }
-            if (sessionId) {
-              await ChatSessionRepository.updateTodos(sessionId, accumulator.collectedTodos);
-            }
-            yield { step: 'todo', todos: [...accumulator.collectedTodos] };
-          }
-        }
-
-        yield {
-          step: 'observation',
-          tool: tc.name,
-          output: compactedOutput,
-          id: tc.id,
-        };
-
-        const stageReminder = isLastInBatch
-          ? buildStageReminder(currentDomain, toolOutput, compactedOutput)
-          : '';
-
-        llmMessages.push({
-          role: 'tool',
-          tool_call_id: tc.id,
-          content: `${llmString}${stageReminder}`,
-        });
-      }
+      yield* executeToolBatch({
+        toolCalls,
+        currentDomain,
+        sessionId,
+        effUserId,
+        approvalMode,
+        builtInToolOverrides,
+        localToolMap,
+        mcpToolMap,
+        accumulator,
+        llmMessages,
+        signal,
+      });
     }
 
     if (accumulator.collectedTodos.length > 0 && !signal?.aborted) {
@@ -623,30 +310,12 @@ export async function* streamAgentChat(
     }
     yield { step: 'error', error: err?.message || String(err) };
   } finally {
-    if (
-      sessionId &&
-      depth === 0 &&
-      (accumulator.collectedAnswer.length > 0 ||
-        accumulator.collectedTraces.length > 0 ||
-        accumulator.collectedTodos.length > 0)
-    ) {
-      try {
-        accumulator.markRunningStepsDone();
-        const fullAnswer = accumulator.getFullAnswer();
-        await ChatSessionRepository.addMessage({
-          session_id: sessionId,
-          user_id: effUserId,
-          role: 'assistant',
-          content: fullAnswer || '(Completed tool execution)',
-          thoughts: accumulator.collectedThoughts,
-          tool_traces: accumulator.collectedTraces,
-          todos: accumulator.collectedTodos,
-          blocks: accumulator.collectedBlocks,
-          usage: finalUsage,
-        });
-      } catch (err) {
-        console.warn('Failed to persist assistant response:', err);
-      }
-    }
+    await persistAssistantTurn({
+      sessionId,
+      depth,
+      effUserId,
+      accumulator,
+      finalUsage,
+    });
   }
 }

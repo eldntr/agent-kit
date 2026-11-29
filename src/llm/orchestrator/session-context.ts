@@ -1,0 +1,144 @@
+import { appConfig } from '../../system/config/env';
+import { ChatSessionRepository } from '../../system/db/chat-repo';
+import {
+  DEFAULT_TITLES,
+  type AgentEvent,
+  type AgentUsageSummary,
+  type ChatStreamPayload,
+} from '../types';
+import type { BlockAccumulator } from './block-accumulator';
+
+export interface TurnSessionContext {
+  history: Array<{ role: string; content: string }>;
+  sessionMemory: string[];
+  sessionModel?: string;
+}
+
+export async function* loadTurnSessionContext(params: {
+  payload: ChatStreamPayload;
+  effUserId: string;
+  effModelFallback: string;
+  accumulator: BlockAccumulator;
+}): AsyncGenerator<AgentEvent, TurnSessionContext, unknown> {
+  const { payload, effUserId, effModelFallback, accumulator } = params;
+  const sessionId = payload.session_id;
+
+  const incoming = Array.isArray(payload.messages) ? payload.messages : [];
+  let history = incoming.slice(-appConfig.agent.maxContextMessages);
+
+  if (sessionId && incoming.length <= 1) {
+    const stored = await ChatSessionRepository.getMessages(sessionId);
+    if (stored.length > 0) {
+      const prior = stored
+        .filter((m) => m.content)
+        .map((m) => ({ role: m.role, content: m.content }));
+      history = [...prior, ...incoming].slice(-appConfig.agent.maxContextMessages * 2);
+    }
+  }
+
+  let sessionMemory: string[] = [];
+  let sessionModel: string | undefined;
+  let sessionExistsInDb = false;
+
+  if (sessionId) {
+    const sessionRec = await ChatSessionRepository.getSession(sessionId);
+    if (sessionRec) {
+      sessionExistsInDb = true;
+      if (sessionRec.memory) {
+        sessionMemory = [...sessionRec.memory];
+      }
+      if (sessionRec.todos) {
+        accumulator.collectedTodos = [...sessionRec.todos];
+      }
+      if (typeof sessionRec.model === 'string' && sessionRec.model.trim()) {
+        sessionModel = sessionRec.model.trim();
+      }
+    }
+  }
+
+  const effModel = payload.model?.trim() || sessionModel?.trim() || effModelFallback;
+  const shouldPersistSessionModel = Boolean(sessionId && (payload.model?.trim() || !sessionModel));
+
+  let persistedTurn = false;
+  if (sessionId && incoming.length > 0 && incoming[incoming.length - 1].role === 'user') {
+    try {
+      const userText = incoming[incoming.length - 1].content;
+      const session = await ChatSessionRepository.ensureSession(
+        sessionId,
+        'New chat',
+        effUserId,
+        shouldPersistSessionModel ? { model: effModel } : undefined
+      );
+      persistedTurn = true;
+      await ChatSessionRepository.addMessage({
+        session_id: sessionId,
+        user_id: effUserId,
+        role: 'user',
+        content: userText,
+      });
+
+      if (DEFAULT_TITLES.has(session.title)) {
+        const cleanTitle = userText.trim().replace(/\n/g, ' ').slice(0, 40);
+        if (cleanTitle) {
+          await ChatSessionRepository.updateSessionTitle(sessionId, cleanTitle);
+          yield {
+            step: 'session_meta',
+            session_id: sessionId,
+            title: cleanTitle,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to persist user message:', err);
+    }
+  }
+
+  if (!persistedTurn && sessionId && sessionExistsInDb && shouldPersistSessionModel) {
+    await ChatSessionRepository.updateSession(sessionId, {
+      model: effModel,
+    }).catch((err) => console.warn('Failed to persist session model:', err));
+  }
+
+  return {
+    history,
+    sessionMemory,
+    sessionModel: effModel,
+  };
+}
+
+export async function persistAssistantTurn(params: {
+  sessionId?: string;
+  depth: number;
+  effUserId: string;
+  accumulator: BlockAccumulator;
+  finalUsage?: AgentUsageSummary;
+}): Promise<void> {
+  const { sessionId, depth, effUserId, accumulator, finalUsage } = params;
+  if (
+    !sessionId ||
+    depth !== 0 ||
+    (accumulator.collectedAnswer.length === 0 &&
+      accumulator.collectedTraces.length === 0 &&
+      accumulator.collectedTodos.length === 0)
+  ) {
+    return;
+  }
+
+  try {
+    accumulator.markRunningStepsDone();
+    const fullAnswer = accumulator.getFullAnswer();
+    await ChatSessionRepository.addMessage({
+      session_id: sessionId,
+      user_id: effUserId,
+      role: 'assistant',
+      content: fullAnswer || '(Completed tool execution)',
+      thoughts: accumulator.collectedThoughts,
+      tool_traces: accumulator.collectedTraces,
+      todos: accumulator.collectedTodos,
+      blocks: accumulator.collectedBlocks,
+      usage: finalUsage,
+    });
+  } catch (err) {
+    console.warn('Failed to persist assistant response:', err);
+  }
+}
