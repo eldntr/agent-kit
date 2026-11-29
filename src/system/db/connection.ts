@@ -50,3 +50,16 @@ export async function getDb(): Promise<Db> {
   await ensureInitialized(global._mongoDb);
   return global._mongoDb;
 }
+
+/**
+ * Closes the shared MongoDB client cleanly during graceful shutdown.
+ */
+export async function closeDb(): Promise<void> {
+  if (global._mongoClient) {
+    const client = global._mongoClient;
+    global._mongoClient = undefined;
+    global._mongoDb = undefined;
+    global._mongoInitPromise = undefined;
+    await client.close().catch(() => {});
+  }
+}

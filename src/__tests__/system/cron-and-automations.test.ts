@@ -47,14 +47,14 @@ describe('cron matcher & generic pluggable automations', () => {
     assert.equal(isValidCronExpression('0 25 * * *'), false);
     assert.equal(isValidCronExpression('bad cron'), false);
 
-    // Wed 2026-11-25 14:30:00 local time (dow = 3)
-    const sampleDate = new Date(2026, 10, 25, 14, 30, 0);
+    // Wed 2026-11-25 14:30:00 UTC (dow = 3)
+    const sampleDate = new Date(Date.UTC(2026, 10, 25, 14, 30, 0));
     assert.equal(matchesCronExpression('30 14 * * *', sampleDate), true);
     assert.equal(matchesCronExpression('*/15 9-17 * * 1,3,5', sampleDate), true);
     assert.equal(matchesCronExpression('*/20 * * * *', sampleDate), false);
     assert.equal(matchesCronExpression('30 14 * * 1', sampleDate), false);
 
-    assert.equal(formatCronMinuteKey(sampleDate), '2026-11-25T14:30');
+    assert.equal(formatCronMinuteKey(sampleDate), '2026-11-25T14:30Z');
   });
 
   it('extracts structured JSON and resolves plugins strictly without domain hardcoding', () => {

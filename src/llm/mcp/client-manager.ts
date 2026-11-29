@@ -14,8 +14,72 @@ export interface MCPToolEntry {
   serverConfig: Record<string, any>;
 }
 
+const DEFAULT_MCP_CALL_TIMEOUT_MS = 30_000;
+
 let _cachedSystemTools: MCPToolEntry[] | null = null;
 let _lastCacheTime = 0;
+let _inflightSystemToolsPromise: Promise<MCPToolEntry[]> | null = null;
+
+/**
+ * Runs an async operation with a timeout + AbortSignal while clearing timers and closing
+ * any MCP client that resolves after a timeout/abort to prevent socket leaks.
+ */
+export async function withMcpTimeout<T>(
+  operation: () => Promise<T>,
+  timeoutMs: number,
+  label: string,
+  signal?: AbortSignal,
+  onLateResolve?: (value: T) => void
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new Error(`${label} aborted`);
+  }
+
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`${label} aborted`));
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    timer.unref?.();
+
+    operation().then(
+      (value) => {
+        if (settled) {
+          onLateResolve?.(value);
+          return;
+        }
+        settled = true;
+        cleanup();
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+    );
+  });
+}
 
 export async function connectMcpClient(serverConfig: Record<string, any>): Promise<Client> {
   if (!serverConfig.is_system) {
@@ -51,10 +115,30 @@ export async function connectMcpClient(serverConfig: Record<string, any>): Promi
   return client;
 }
 
-export async function loadMcpToolsFromServers(
+/**
+ * Connects to a single MCP server with strict timeout & automatic client close even if timed out.
+ */
+export async function connectMcpClientWithTimeout(
+  serverConfig: Record<string, any>,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<Client> {
+  return withMcpTimeout(
+    () => connectMcpClient(serverConfig),
+    timeoutMs,
+    'MCP connection',
+    signal,
+    (lateClient) => {
+      void lateClient.close().catch(() => {});
+    }
+  );
+}
+
+async function loadMcpToolsWithDiagnostics(
   servers: Record<string, any>[]
-): Promise<MCPToolEntry[]> {
+): Promise<{ tools: MCPToolEntry[]; hadFailure: boolean }> {
   const results: MCPToolEntry[] = [];
+  let hadFailure = false;
 
   await Promise.all(
     servers.map(async (srv) => {
@@ -65,16 +149,14 @@ export async function loadMcpToolsFromServers(
 
       let client: Client | null = null;
       try {
-        client = await Promise.race([
-          connectMcpClient(srv),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () => reject(new Error('MCP connection timeout')),
-              appConfig.mcp.connectTimeoutMs
-            )
-          ),
-        ]);
-        const listRes = await client.listTools();
+        client = await connectMcpClientWithTimeout(srv, appConfig.mcp.connectTimeoutMs);
+        const activeClient = client;
+        const listRes = await withMcpTimeout(
+          () => activeClient.listTools(),
+          appConfig.mcp.connectTimeoutMs,
+          `MCP listTools for '${serverName}'`
+        );
+
         for (const t of listRes.tools || []) {
           const prefixedName = t.name.startsWith(`${serverName}_`)
             ? t.name
@@ -92,6 +174,7 @@ export async function loadMcpToolsFromServers(
           });
         }
       } catch (err: any) {
+        hadFailure = true;
         console.warn(
           `[MCP] Could not load tools from '${serverName}' (${srv.url}): ${err?.message || err}`
         );
@@ -107,7 +190,14 @@ export async function loadMcpToolsFromServers(
     })
   );
 
-  return results;
+  return { tools: results, hadFailure };
+}
+
+export async function loadMcpToolsFromServers(
+  servers: Record<string, any>[]
+): Promise<MCPToolEntry[]> {
+  const { tools } = await loadMcpToolsWithDiagnostics(servers);
+  return tools;
 }
 
 export async function getSystemMcpTools(): Promise<MCPToolEntry[]> {
@@ -115,29 +205,56 @@ export async function getSystemMcpTools(): Promise<MCPToolEntry[]> {
   if (_cachedSystemTools && now - _lastCacheTime < appConfig.mcp.cacheTtlMs) {
     return _cachedSystemTools;
   }
-  const dbServers = await MCPServerRepository.listServers(undefined, {
-    includeDecryptedHeaders: true,
+
+  if (_inflightSystemToolsPromise) {
+    return _inflightSystemToolsPromise;
+  }
+
+  _inflightSystemToolsPromise = (async () => {
+    const dbServers = await MCPServerRepository.listServers(undefined, {
+      includeDecryptedHeaders: true,
+    });
+    const sysServers = dbServers.filter((s) => s.is_system && s.is_active !== false);
+    const { tools, hadFailure } = await loadMcpToolsWithDiagnostics(sysServers);
+
+    // Avoid poisoning cache with empty [] when all configured servers temporarily failed
+    if (tools.length > 0 || !hadFailure) {
+      _cachedSystemTools = tools;
+      _lastCacheTime = Date.now();
+    }
+    return tools;
+  })().finally(() => {
+    _inflightSystemToolsPromise = null;
   });
-  const sysServers = dbServers.filter((s) => s.is_system && s.is_active !== false);
-  const tools = await loadMcpToolsFromServers(sysServers);
-  _cachedSystemTools = tools;
-  _lastCacheTime = now;
-  return tools;
+
+  return _inflightSystemToolsPromise;
 }
 
 export async function executeMcpToolCall(
   entry: MCPToolEntry,
-  args: Record<string, any>
+  args: Record<string, any>,
+  signal?: AbortSignal
 ): Promise<any> {
   const normalizedArgs = { ...(args || {}) };
 
   let client: Client | null = null;
   try {
-    client = await connectMcpClient(entry.serverConfig);
-    const res = await client.callTool({
-      name: entry.originalName,
-      arguments: normalizedArgs,
-    });
+    client = await connectMcpClientWithTimeout(
+      entry.serverConfig,
+      appConfig.mcp.connectTimeoutMs,
+      signal
+    );
+    const activeClient = client;
+    const res = await withMcpTimeout(
+      () =>
+        activeClient.callTool({
+          name: entry.originalName,
+          arguments: normalizedArgs,
+        }),
+      DEFAULT_MCP_CALL_TIMEOUT_MS,
+      `MCP tool '${entry.prefixedName}'`,
+      signal
+    );
 
     let parsedRes: any = res;
     if (Array.isArray(res.content)) {

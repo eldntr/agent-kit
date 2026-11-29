@@ -23,32 +23,47 @@ export async function POST(req: NextRequest) {
   const onReqAbort = () => controller.abort();
   req.signal.addEventListener('abort', onReqAbort, { once: true });
 
+  let streamClosed = false;
+
   const stream = new ReadableStream({
     async start(streamController) {
+      const safeEnqueue = (data: unknown): boolean => {
+        if (streamClosed || controller.signal.aborted) return false;
+        try {
+          streamController.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+          return true;
+        } catch {
+          streamClosed = true;
+          controller.abort();
+          return false;
+        }
+      };
+
       try {
         for await (const eventData of streamAgentChat(payload, auth.userId, controller.signal)) {
-          if (controller.signal.aborted) break;
-          const sseChunk = `data: ${JSON.stringify(eventData)}\n\n`;
-          streamController.enqueue(encoder.encode(sseChunk));
+          if (!safeEnqueue(eventData)) break;
         }
       } catch (err: any) {
-        if (!controller.signal.aborted) {
-          const errChunk = `data: ${JSON.stringify({
+        if (!controller.signal.aborted && !streamClosed) {
+          safeEnqueue({
             step: 'error',
             error: err?.message || String(err),
-          })}\n\n`;
-          streamController.enqueue(encoder.encode(errChunk));
+          });
         }
       } finally {
         req.signal.removeEventListener('abort', onReqAbort);
-        try {
-          streamController.close();
-        } catch {
-          // ignore already-closed controller
+        if (!streamClosed) {
+          streamClosed = true;
+          try {
+            streamController.close();
+          } catch {
+            // ignore already-closed controller
+          }
         }
       }
     },
     cancel() {
+      streamClosed = true;
       controller.abort();
     },
   });

@@ -15,6 +15,7 @@ export interface ToolExecutionParams {
   sessionId?: string;
   effUserId: string;
   approvalMode: ApprovalMode;
+  headless?: boolean;
   builtInToolOverrides: Record<string, { requires_approval?: boolean }>;
   localToolMap: Map<string, AgentToolDefinition>;
   mcpToolMap: Map<string, MCPToolEntry>;
@@ -111,7 +112,13 @@ export async function* executeToolBatch(
       explicitRequiresApproval: builtInToolOverrides[tc.name]?.requires_approval,
     });
 
-    if (needsApproval) {
+    if (needsApproval && params.headless) {
+      rejectedOutput = JSON.stringify({
+        rejected_by_user: true,
+        tool: tc.name,
+        note: 'Interactive HITL approval is unavailable in headless automation mode.',
+      });
+    } else if (needsApproval) {
       const { approvalId, promise } = createPendingApproval({
         userId: effUserId,
         sessionId: sessionId || 'ephemeral',
@@ -163,7 +170,7 @@ export async function* executeToolBatch(
           toolOutput = `Tool execution error: ${err?.message || err}`;
         }
       } else if (mcpEntry) {
-        toolOutput = await executeMcpToolCall(mcpEntry, parsedArgs);
+        toolOutput = await executeMcpToolCall(mcpEntry, parsedArgs, signal);
       } else {
         toolOutput = `Unknown tool: ${tc.name}`;
       }

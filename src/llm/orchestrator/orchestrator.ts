@@ -301,6 +301,7 @@ export async function* streamAgentChat(
         sessionId,
         effUserId,
         approvalMode,
+        headless: payload.headless === true,
         builtInToolOverrides,
         localToolMap,
         mcpToolMap,

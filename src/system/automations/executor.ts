@@ -133,12 +133,14 @@ export async function executeAutomationRun(
       fallback_models: effectiveFallbackModels,
       temperature: effectiveTemp,
       approval_mode: effectiveApprovalMode,
+      headless: params.triggerSource === 'cron' || params.triggerSource === 'webhook',
     };
 
     const stream = streamAgentChat(chatPayload, effUserId, params.signal);
 
     let finalAnswer = '';
     const collectedTraces: Array<{
+      id?: string;
       tool?: string;
       input?: Record<string, any>;
       output?: any;
@@ -152,15 +154,18 @@ export async function executeAutomationRun(
         finalAnswer += event.delta;
       } else if (event.step === 'action') {
         collectedTraces.push({
+          id: event.id,
           tool: event.tool,
           input: event.input,
           status: 'running',
         });
       } else if (event.step === 'observation') {
-        const last = collectedTraces[collectedTraces.length - 1];
-        if (last && last.tool === event.tool) {
-          last.output = event.output;
-          last.status = 'done';
+        const matched = event.id
+          ? collectedTraces.find((t) => t.id === event.id)
+          : collectedTraces[collectedTraces.length - 1];
+        if (matched && (event.id || matched.tool === event.tool)) {
+          matched.output = event.output;
+          matched.status = 'done';
         }
       } else if (event.step === 'usage' && event.usage) {
         usageSummary = event.usage;

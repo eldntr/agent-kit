@@ -3,6 +3,7 @@ import type { NextRequest, NextResponse } from 'next/server';
 import { appConfig } from './config/env';
 import { ApiKeysRepository } from './db/auth-repo';
 import { getDb } from './db/connection';
+import { getRedisClient, redisKey } from './redis/client';
 
 export const SESSION_COOKIE_NAME = 'agent_kit_session';
 
@@ -131,6 +132,19 @@ export async function revokeSessionToken(token: string | undefined): Promise<voi
   const verified = verifySessionToken(token, appConfig.auth.sessionSecret);
   if (!verified?.jti) return;
 
+  const remainingSec = Math.max(1, verified.exp - Math.floor(Date.now() / 1000));
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      if (redis.status === 'wait') {
+        await redis.connect();
+      }
+      await redis.set(redisKey('revoked_jti', verified.jti), '1', 'EX', remainingSec);
+    } catch {
+      // Fall through to MongoDB persistence
+    }
+  }
+
   try {
     const db = await getDb();
     await db.collection('revoked_tokens').updateOne(
@@ -152,6 +166,19 @@ export async function revokeSessionToken(token: string | undefined): Promise<voi
 
 export async function isSessionTokenRevoked(jti: string): Promise<boolean> {
   if (!jti) return false;
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      if (redis.status === 'wait') {
+        await redis.connect();
+      }
+      const exists = await redis.get(redisKey('revoked_jti', jti));
+      if (exists !== null) return true;
+    } catch {
+      // Fall back to MongoDB lookup
+    }
+  }
+
   try {
     const db = await getDb();
     const found = await db

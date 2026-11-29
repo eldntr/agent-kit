@@ -1,10 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { connectMcpClientWithTimeout, withMcpTimeout } from '@/llm/mcp/client-manager';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
 import { parseJsonBody, verifyMcpServerSchema } from '@/system/http/validation';
 import { assertSafeOutboundUrl } from '@/system/security/ssrf';
-import { connectMcpClient } from '@/llm/mcp/client-manager';
 
 export async function POST(req: NextRequest) {
   let client: Client | null = null;
@@ -34,25 +34,15 @@ export async function POST(req: NextRequest) {
 
     const timeoutMs = appConfig.mcp.verifyTimeoutMs;
 
-    client = await Promise.race([
-      connectMcpClient(config),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error(`Connection timed out after ${timeoutMs / 1000}s`)),
-          timeoutMs
-        )
-      ),
-    ]);
+    client = await connectMcpClientWithTimeout(config, timeoutMs, req.signal);
+    const activeClient = client;
 
-    const listRes = await Promise.race([
-      client.listTools(),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error(`Tool discovery timed out after ${timeoutMs / 1000}s`)),
-          timeoutMs
-        )
-      ),
-    ]);
+    const listRes = await withMcpTimeout(
+      () => activeClient.listTools(),
+      timeoutMs,
+      'Tool discovery',
+      req.signal
+    );
 
     const tools = (listRes.tools || []).map((tool) => ({
       name: tool.name,

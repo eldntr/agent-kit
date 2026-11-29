@@ -2,34 +2,46 @@ import { NextResponse } from 'next/server';
 import { getSchedulerStatus } from '@/system/automations/cron-scheduler';
 import { getAppBranding } from '@/system/config/app-manifest';
 import { getDb } from '@/system/db/connection';
+import { isRedisConfigured, pingRedis } from '@/system/redis/client';
 import { SANDBOX_ENGINE } from '@/system/sandbox/runner';
 
 export async function GET() {
   const branding = getAppBranding();
   const scheduler = getSchedulerStatus();
+  const redisConfigured = isRedisConfigured();
+
+  let mongoOk = false;
+  let redisOk: boolean | null = redisConfigured ? false : null;
+
   try {
     const db = await getDb();
     await db.command({ ping: 1 });
-    return NextResponse.json({
-      status: 'healthy',
+    mongoOk = true;
+  } catch (err) {
+    console.error('[Healthcheck] MongoDB ping failed:', err);
+  }
+
+  if (redisConfigured) {
+    redisOk = await pingRedis();
+    if (redisOk === false) {
+      console.error('[Healthcheck] Redis ping failed');
+    }
+  }
+
+  const healthy = mongoOk && (!redisConfigured || redisOk === true);
+
+  return NextResponse.json(
+    {
+      status: healthy ? 'healthy' : 'degraded',
       app: branding.name,
       service: branding.serviceName,
-      mongodb_connected: true,
+      mongodb_connected: mongoOk,
+      redis_configured: redisConfigured,
+      ...(redisConfigured ? { redis_connected: Boolean(redisOk) } : {}),
       sandbox_mode: SANDBOX_ENGINE,
       scheduler,
-    });
-  } catch (err) {
-    console.error('[Healthcheck] Dependency check failed:', err);
-    return NextResponse.json(
-      {
-        status: 'degraded',
-        app: branding.name,
-        service: branding.serviceName,
-        mongodb_connected: false,
-        scheduler,
-        error: 'Dependency check failed',
-      },
-      { status: 503 }
-    );
-  }
+      ...(healthy ? {} : { error: 'Dependency check failed' }),
+    },
+    { status: healthy ? 200 : 503 }
+  );
 }

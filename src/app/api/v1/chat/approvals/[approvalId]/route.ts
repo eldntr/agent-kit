@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolvePendingApproval } from '@/llm/approval';
+import { resolvePendingApprovalAsync } from '@/llm/approval';
 import { resolveRequestAuth } from '@/system/auth';
 import { approvalDecisionSchema, parseJsonBody } from '@/system/http/validation';
 
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ approv
     }
 
     const { approvalId } = await context.params;
-    const outcome = resolvePendingApproval({
+    const outcome = await resolvePendingApprovalAsync({
       approvalId,
       userId: auth.userId,
       approved: body.approved,

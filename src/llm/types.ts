@@ -35,6 +35,7 @@ export interface ChatStreamPayload {
   attachments?: ChatAttachmentInput[];
   max_iterations?: number;
   depth?: number;
+  headless?: boolean;
 }
 
 export type AgentStepType =

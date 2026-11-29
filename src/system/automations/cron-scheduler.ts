@@ -1,5 +1,8 @@
+import crypto from 'node:crypto';
 import { appConfig } from '../config/env';
 import { AutomationRepository } from '../db/automation-repo';
+import { closeDb, getDb } from '../db/connection';
+import { closeRedisClients, getRedisClient, redisKey } from '../redis/client';
 import { executeAutomationRun } from './executor';
 
 interface CronFieldSpec {
@@ -16,6 +19,13 @@ const CRON_FIELD_LIMITS: Array<{ min: number; max: number }> = [
   { min: 1, max: 12 },
   { min: 0, max: 6 },
 ];
+
+const LUA_RELEASE_LOCK = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
 
 function parseCronToken(token: string, min: number, max: number, isDow: boolean): number[] | null {
   const clean = token.trim();
@@ -108,17 +118,21 @@ export function isValidCronExpression(expr: string): boolean {
 }
 
 /**
- * Checks whether a 5-field cron expression matches the given `date` (down to minute precision).
+ * Checks whether a 5-field cron expression matches `date` (evaluated in UTC by default).
  */
-export function matchesCronExpression(expr: string, date: Date = new Date()): boolean {
+export function matchesCronExpression(
+  expr: string,
+  date: Date = new Date(),
+  useUtc = true
+): boolean {
   const specs = parseCronExpression(expr);
   if (!specs) return false;
 
-  const minute = date.getMinutes();
-  const hour = date.getHours();
-  const dom = date.getDate();
-  const month = date.getMonth() + 1;
-  const dow = date.getDay();
+  const minute = useUtc ? date.getUTCMinutes() : date.getMinutes();
+  const hour = useUtc ? date.getUTCHours() : date.getHours();
+  const dom = useUtc ? date.getUTCDate() : date.getDate();
+  const month = (useUtc ? date.getUTCMonth() : date.getMonth()) + 1;
+  const dow = useUtc ? date.getUTCDay() : date.getDay();
 
   const [minSpec, hourSpec, domSpec, monSpec, dowSpec] = specs;
 
@@ -134,24 +148,102 @@ export function matchesCronExpression(expr: string, date: Date = new Date()): bo
 }
 
 /**
- * Formats a minute-resolution key (`YYYY-MM-DDTHH:mm` local time) for run deduplication.
+ * Formats a minute-resolution key (`YYYY-MM-DDTHH:mmZ` in UTC by default) for run deduplication.
  */
-export function formatCronMinuteKey(date: Date = new Date()): string {
+export function formatCronMinuteKey(date: Date = new Date(), useUtc = true): string {
   const pad = (n: number) => String(n).padStart(2, '0');
+  if (useUtc) {
+    return (
+      [date.getUTCFullYear(), pad(date.getUTCMonth() + 1), pad(date.getUTCDate())].join('-') +
+      `T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}Z`
+    );
+  }
   return (
     [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') +
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`
   );
 }
 
+async function acquireDistributedLock(
+  lockKey: string,
+  ttlMs: number,
+  ownerToken: string
+): Promise<boolean> {
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      if (redis.status === 'wait') {
+        await redis.connect();
+      }
+      const res = await redis.set(redisKey('lock', lockKey), ownerToken, 'PX', ttlMs, 'NX');
+      return res === 'OK';
+    } catch {
+      // Fall back to MongoDB lock collection if Redis is unreachable
+    }
+  }
+
+  try {
+    const db = await getDb();
+    const col = db.collection('_scheduler_locks');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMs);
+
+    // Clear expired lock if TTL index has not swept yet
+    await col.deleteOne({ key: lockKey, expires_at: { $lte: now } }).catch(() => {});
+
+    try {
+      await col.insertOne({
+        key: lockKey,
+        owner: ownerToken,
+        expires_at: expiresAt,
+        created_at: now.toISOString(),
+      });
+      return true;
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        return false;
+      }
+      return true;
+    }
+  } catch {
+    // Allow local singleton execution if neither Redis nor Mongo lock storage is available
+    return true;
+  }
+}
+
+async function releaseDistributedLock(lockKey: string, ownerToken: string): Promise<void> {
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      if (redis.status === 'wait') {
+        await redis.connect();
+      }
+      await redis.eval(LUA_RELEASE_LOCK, 1, redisKey('lock', lockKey), ownerToken);
+      return;
+    } catch {
+      // Fall through to Mongo cleanup if needed
+    }
+  }
+
+  try {
+    const db = await getDb();
+    await db.collection('_scheduler_locks').deleteOne({ key: lockKey, owner: ownerToken });
+  } catch {
+    // Best-effort lock release; TTL ensures eventual recovery
+  }
+}
+
 interface SchedulerState {
   running: boolean;
   ticking: boolean;
+  stopping: boolean;
   tickIntervalMs: number;
   lastTickAt: string | null;
   lastRunMinuteByAuto: Map<string, string>;
   activeRuns: Set<string>;
+  activePromises: Set<Promise<unknown>>;
   timer: ReturnType<typeof setInterval> | null;
+  shutdownRegistered: boolean;
 }
 
 declare global {
@@ -164,29 +256,33 @@ function getState(): SchedulerState {
     global._automationSchedulerState = {
       running: false,
       ticking: false,
+      stopping: false,
       tickIntervalMs: appConfig.scheduler.tickIntervalMs,
       lastTickAt: null,
       lastRunMinuteByAuto: new Map<string, string>(),
       activeRuns: new Set<string>(),
+      activePromises: new Set<Promise<unknown>>(),
       timer: null,
+      shutdownRegistered: false,
     };
   }
   return global._automationSchedulerState;
 }
 
 /**
- * Evaluates all active scheduled automations against `now` and triggers due jobs once per minute.
+ * Evaluates all active scheduled automations against `now` (UTC),
+ * enforces distributed multi-instance dedup/lease locks, concurrency cap, and run timeout.
  */
 export async function runSchedulerTick(now: Date = new Date()): Promise<number> {
   const state = getState();
-  if (state.ticking) return 0;
+  if (state.ticking || state.stopping) return 0;
 
   state.ticking = true;
   state.lastTickAt = now.toISOString();
   let triggered = 0;
 
   try {
-    const minuteKey = formatCronMinuteKey(now);
+    const minuteKey = formatCronMinuteKey(now, true);
     const scheduled = await AutomationRepository.listScheduledAutomations();
 
     for (const [autoId, recordedKey] of state.lastRunMinuteByAuto.entries()) {
@@ -196,7 +292,12 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
     }
 
     for (const auto of scheduled) {
-      if (!auto.schedule_cron || !matchesCronExpression(auto.schedule_cron, now)) {
+      if (state.stopping) break;
+      if (state.activeRuns.size >= appConfig.scheduler.maxConcurrentRuns) {
+        break;
+      }
+
+      if (!auto.schedule_cron || !matchesCronExpression(auto.schedule_cron, now, true)) {
         continue;
       }
 
@@ -208,6 +309,26 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
         continue;
       }
 
+      const ownerToken = crypto.randomUUID();
+      const dedupLockKey = `cron:dedup:${auto.id}:${minuteKey}`;
+      const activeLockKey = `cron:active:${auto.id}`;
+      const runTimeoutMs = appConfig.scheduler.runTimeoutMs;
+
+      const acquiredDedup = await acquireDistributedLock(dedupLockKey, 120_000, ownerToken);
+      if (!acquiredDedup) {
+        state.lastRunMinuteByAuto.set(auto.id, minuteKey);
+        continue;
+      }
+
+      const acquiredActive = await acquireDistributedLock(
+        activeLockKey,
+        runTimeoutMs + 30_000,
+        ownerToken
+      );
+      if (!acquiredActive) {
+        continue;
+      }
+
       state.lastRunMinuteByAuto.set(auto.id, minuteKey);
       state.activeRuns.add(auto.id);
       triggered += 1;
@@ -215,7 +336,13 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
       const prompt =
         auto.schedule_prompt || auto.description || `Run scheduled automation '${auto.name}'.`;
 
-      executeAutomationRun({
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => {
+        controller.abort();
+      }, runTimeoutMs);
+      timeoutHandle.unref?.();
+
+      const runPromise = executeAutomationRun({
         automation: auto,
         prompt,
         userId: auto.user_id || 'default',
@@ -223,13 +350,21 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
         body: {
           metadata: { source: 'cron', cron: auto.schedule_cron, minute: minuteKey },
         },
+        signal: controller.signal,
       })
         .catch((err: any) => {
           console.error(`[Scheduler] Cron automation '${auto.slug}' failed:`, err?.message || err);
         })
-        .finally(() => {
+        .finally(async () => {
+          clearTimeout(timeoutHandle);
           state.activeRuns.delete(auto.id);
+          await releaseDistributedLock(activeLockKey, ownerToken);
         });
+
+      state.activePromises.add(runPromise);
+      void runPromise.finally(() => {
+        state.activePromises.delete(runPromise);
+      });
     }
   } catch (err: any) {
     console.error('[Scheduler] Tick failed:', err?.message || err);
@@ -249,6 +384,7 @@ export function startAutomationScheduler(): boolean {
   }
 
   const state = getState();
+  state.stopping = false;
   if (state.timer) {
     state.running = true;
     return true;
@@ -270,15 +406,42 @@ export function startAutomationScheduler(): boolean {
 }
 
 /**
- * Stops the background scheduler timer cleanly.
+ * Stops the background scheduler timer cleanly and drains active runs up to `drainTimeoutMs`.
  */
-export function stopAutomationScheduler(): void {
+export async function stopAutomationScheduler(drainTimeoutMs = 5000): Promise<void> {
   const state = getState();
+  state.stopping = true;
   if (state.timer) {
     clearInterval(state.timer);
     state.timer = null;
   }
   state.running = false;
+
+  if (state.activePromises.size > 0) {
+    await Promise.race([
+      Promise.allSettled([...state.activePromises]),
+      new Promise<void>((resolve) => setTimeout(resolve, drainTimeoutMs)),
+    ]);
+  }
+}
+
+/**
+ * Registers idempotent SIGTERM/SIGINT shutdown hooks to drain scheduler and close DB/Redis.
+ */
+export function registerGracefulShutdown(): void {
+  const state = getState();
+  if (state.shutdownRegistered) return;
+  state.shutdownRegistered = true;
+
+  const handleSignal = () => {
+    void (async () => {
+      await stopAutomationScheduler(5000);
+      await Promise.allSettled([closeRedisClients(), closeDb()]);
+    })();
+  };
+
+  process.once('SIGTERM', handleSignal);
+  process.once('SIGINT', handleSignal);
 }
 
 export function getSchedulerStatus() {
@@ -287,6 +450,7 @@ export function getSchedulerStatus() {
     enabled: appConfig.scheduler.enabled,
     running: state.running,
     tick_interval_ms: state.tickIntervalMs,
+    max_concurrent_runs: appConfig.scheduler.maxConcurrentRuns,
     last_tick_at: state.lastTickAt,
     active_runs: state.activeRuns.size,
   };
