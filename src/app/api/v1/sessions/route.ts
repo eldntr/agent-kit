@@ -10,7 +10,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    const limit = Number(req.nextUrl.searchParams.get('limit') || 50);
+    const rawLimit = Number(req.nextUrl.searchParams.get('limit') || '50');
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.floor(rawLimit))) : 50;
     const items = await ChatSessionRepository.listSessions(auth.userId, limit);
     return NextResponse.json({
       sessions: items,

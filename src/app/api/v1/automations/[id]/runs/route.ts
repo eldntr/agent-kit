@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const rawLimit = Number(req.nextUrl.searchParams.get('limit') || '25');
-    const limit = Number.isFinite(rawLimit) ? rawLimit : 25;
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.floor(rawLimit))) : 25;
 
     const runs = await AutomationRunsRepository.listRuns(auto.id, auth.userId, limit);
 

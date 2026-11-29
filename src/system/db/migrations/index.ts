@@ -1,4 +1,5 @@
 import { initialIndexesMigration } from './001_initial_indexes';
+import { queryIndexesMigration } from './002_query_indexes';
 import {
   listAppliedMigrations as listAppliedFromDb,
   rollbackLastMigration as rollbackLastFromDb,
@@ -7,9 +8,12 @@ import {
 import type { DbMigration } from './types';
 
 export type { DbMigration, MigrationRecord, MigrationRunResult } from './types';
-export { MIGRATIONS_COLLECTION } from './runner';
+export { MIGRATION_LOCK_COLLECTION, MIGRATIONS_COLLECTION } from './runner';
 
-export const ALL_MIGRATIONS: ReadonlyArray<DbMigration> = [initialIndexesMigration];
+export const ALL_MIGRATIONS: ReadonlyArray<DbMigration> = [
+  initialIndexesMigration,
+  queryIndexesMigration,
+];
 
 export async function runPendingMigrations(
   db: Parameters<typeof runPendingFromDb>[0],

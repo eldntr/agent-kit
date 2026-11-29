@@ -50,14 +50,16 @@ function normalizeAutomationDoc(doc: Record<string, any>): AutomationRecord {
 }
 
 export class AutomationRepository {
-  static async listAutomations(userId = 'default'): Promise<AutomationRecord[]> {
+  static async listAutomations(userId = 'default', limit = 100): Promise<AutomationRecord[]> {
     const db = await getDb();
+    const clampedLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 100)));
     const docs = await db
       .collection('automations')
       .find({
         $or: [{ user_id: userId }, { user_id: 'default' }],
       })
       .sort({ created_at: -1 })
+      .limit(clampedLimit)
       .toArray();
 
     return docs.map((doc) => normalizeAutomationDoc(doc));
@@ -293,7 +295,7 @@ export class AutomationRunsRepository {
       created_at: utcNowIso(),
     };
 
-    await db.collection('automation_runs').insertOne(record);
+    await db.collection('automation_runs').insertOne({ ...record });
     return record;
   }
 

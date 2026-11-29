@@ -92,9 +92,9 @@ export class SessionFilesRepository {
       },
     };
 
-    await db.collection('session_files').updateOne(filter, updateDoc, { upsert: true });
-
-    const saved = await db.collection('session_files').findOne(filter);
+    const saved = await db
+      .collection('session_files')
+      .findOneAndUpdate(filter, updateDoc, { upsert: true, returnDocument: 'after' });
     const { _id, ...rest } = saved as Record<string, unknown>;
     return rest as unknown as SessionFileRecord;
   }
@@ -125,6 +125,7 @@ export class SessionFilesRepository {
       .find(buildSessionFileFilter(sessionId, userId))
       .project({ content: 0 })
       .sort({ updated_at: -1 })
+      .limit(200)
       .toArray();
 
     return docs.map(({ _id, ...rest }: Record<string, unknown>) => ({
@@ -155,6 +156,7 @@ export class SessionFilesRepository {
 export class ChatSessionRepository {
   static async listSessions(userId = 'default', limit = 50): Promise<any[]> {
     const db = await getDb();
+    const clampedLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
     const query =
       userId !== 'default'
         ? { user_id: userId }
@@ -162,17 +164,32 @@ export class ChatSessionRepository {
 
     const docs = await db
       .collection('sessions')
-      .find(query)
+      .find(query, {
+        projection: {
+          _id: 0,
+          id: 1,
+          user_id: 1,
+          title: 1,
+          created_at: 1,
+          updated_at: 1,
+          automation_slug: 1,
+          automation_id: 1,
+          automation_name: 1,
+          decision: 1,
+          model: 1,
+          message_count: 1,
+        },
+      })
       .sort({ updated_at: -1 })
-      .limit(limit)
+      .limit(clampedLimit)
       .toArray();
 
-    return docs.map(({ _id, ...rest }) => ({
+    return docs.map((rest) => ({
       ...rest,
-      id: rest.id || String(_id),
-      memory: rest.memory || [],
-      todos: rest.todos || [],
-      active_skills: rest.active_skills || [],
+      id: rest.id,
+      memory: [],
+      todos: [],
+      active_skills: [],
     }));
   }
 
@@ -271,15 +288,15 @@ export class ChatSessionRepository {
     if (!clean) return [];
     const db = await getDb();
     await ChatSessionRepository.ensureSession(sessionId);
-    await db.collection('sessions').updateOne(
+    const updated = await db.collection('sessions').findOneAndUpdate(
       { id: sessionId },
       {
         $addToSet: { memory: clean } as any,
         $set: { updated_at: utcNowIso() },
-      }
+      },
+      { returnDocument: 'after', projection: { memory: 1 } }
     );
-    const updated = await ChatSessionRepository.getSession(sessionId);
-    return updated?.memory || [];
+    return (updated?.memory as string[]) || [];
   }
 
   static async removeMemoryItem(sessionId: string, keyword: string): Promise<string[]> {
@@ -362,12 +379,14 @@ export class ChatSessionRepository {
 
   static async getMessages(sessionId: string, limit = 200): Promise<any[]> {
     const db = await getDb();
+    const clampedLimit = Math.max(1, Math.min(500, Math.floor(Number(limit) || 200)));
     const docs = await db
       .collection('messages')
       .find({ session_id: sessionId })
-      .sort({ created_at: 1 })
-      .limit(limit)
+      .sort({ created_at: -1 })
+      .limit(clampedLimit)
       .toArray();
+    docs.reverse();
     return docs.map(({ _id, ...rest }) => ({
       ...rest,
       id: rest.id || String(_id),
@@ -381,7 +400,10 @@ export class ChatSessionRepository {
   ): Promise<{ removed: number; remaining: number }> {
     const db = await getDb();
     const col = db.collection('messages');
-    const docs = await col.find({ session_id: sessionId }).sort({ created_at: 1 }).toArray();
+    const docs = await col
+      .find({ session_id: sessionId }, { projection: { _id: 1, created_at: 1 } })
+      .sort({ created_at: 1 })
+      .toArray();
 
     if (docs.length <= keepRecentCount) {
       return { removed: 0, remaining: docs.length };
@@ -389,7 +411,6 @@ export class ChatSessionRepository {
 
     const toRemove = docs.slice(0, docs.length - keepRecentCount);
     const removeIds = toRemove.map((d) => d._id);
-    await col.deleteMany({ _id: { $in: removeIds } });
 
     const firstKept = docs[docs.length - keepRecentCount];
     const summaryTs = firstKept?.created_at
@@ -397,6 +418,7 @@ export class ChatSessionRepository {
       : utcNowIso();
 
     const session = await this.getSession(sessionId);
+    // Insert summary before deleting older messages so failures cannot cause silent history loss
     await col.insertOne({
       id: crypto.randomUUID(),
       session_id: sessionId,
@@ -410,9 +432,19 @@ export class ChatSessionRepository {
       created_at: summaryTs,
     });
 
+    await col.deleteMany({ _id: { $in: removeIds } });
+
+    const remaining = keepRecentCount + 1;
+    await db
+      .collection('sessions')
+      .updateOne(
+        { id: sessionId },
+        { $set: { message_count: remaining, updated_at: utcNowIso() } }
+      );
+
     return {
       removed: toRemove.length,
-      remaining: keepRecentCount + 1,
+      remaining,
     };
   }
 }

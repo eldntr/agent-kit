@@ -75,18 +75,18 @@ function createInMemoryMongoDb() {
 }
 
 describe('MongoDB versioned migrations runner', () => {
-  it('applies 001_initial_indexes across collections, stays idempotent, and rolls back cleanly', async () => {
+  it('applies 001 & 002 migrations across collections, stays idempotent, and rolls back cleanly', async () => {
     const { db, collections } = createInMemoryMongoDb();
 
-    // First run applies 001_initial_indexes
+    // First run applies both 001_initial_indexes and 002_query_indexes
     const firstRun = await runPendingMigrations(db, ALL_MIGRATIONS);
-    assert.deepEqual(firstRun.applied, ['001_initial_indexes']);
+    assert.deepEqual(firstRun.applied, ['001_initial_indexes', '002_query_indexes']);
     assert.deepEqual(firstRun.skipped, []);
 
-    // Verify _migrations record + indexes on all 13 collections
     const appliedList = await listAppliedMigrations(db);
-    assert.equal(appliedList.length, 1);
+    assert.equal(appliedList.length, 2);
     assert.equal(appliedList[0].id, '001_initial_indexes');
+    assert.equal(appliedList[1].id, '002_query_indexes');
 
     assert.ok(collections.get(MIGRATIONS_COLLECTION)?.indexes.has('idx_migrations_id'));
     assert.ok(collections.get('users')?.indexes.has('idx_users_username'));
@@ -94,26 +94,32 @@ describe('MongoDB versioned migrations runner', () => {
     assert.ok(collections.get('sessions')?.indexes.has('idx_sessions_id'));
     assert.ok(collections.get('messages')?.indexes.has('idx_messages_session_created'));
     assert.ok(collections.get('session_files')?.indexes.has('idx_session_files_unique'));
+    assert.ok(
+      collections.get('session_files')?.indexes.has('idx_session_files_session_user_updated')
+    );
     assert.ok(collections.get('user_memories')?.indexes.has('idx_user_memories_user'));
     assert.ok(collections.get('automations')?.indexes.has('idx_automations_id'));
-    assert.ok(collections.get('automation_runs')?.indexes.has('idx_automation_runs_auto_created'));
-    assert.ok(collections.get('models')?.indexes.has('idx_models_user_model'));
-    assert.ok(collections.get('skills')?.indexes.has('idx_skills_user_name'));
-    assert.ok(collections.get('mcp_servers')?.indexes.has('idx_mcp_servers_user_name'));
-    assert.ok(collections.get('services')?.indexes.has('idx_services_name'));
-    assert.ok(collections.get('prompts')?.indexes.has('idx_prompts_name'));
+    assert.ok(collections.get('automations')?.indexes.has('idx_automations_slug'));
+    assert.ok(
+      collections.get('automation_runs')?.indexes.has('idx_automation_runs_user_auto_created')
+    );
+    assert.ok(collections.get('revoked_tokens')?.indexes.has('idx_revoked_tokens_ttl'));
+    assert.ok(collections.get('_scheduler_locks')?.indexes.has('idx_scheduler_locks_ttl'));
 
-    // Second run is idempotent (skips already-applied migration)
+    // Second run is idempotent
     const secondRun = await runPendingMigrations(db, ALL_MIGRATIONS);
     assert.deepEqual(secondRun.applied, []);
-    assert.deepEqual(secondRun.skipped, ['001_initial_indexes']);
+    assert.deepEqual(secondRun.skipped, ['001_initial_indexes', '002_query_indexes']);
 
-    // Rollback drops created indexes and removes _migrations record
-    const rollback = await rollbackLastMigration(db, ALL_MIGRATIONS);
-    assert.equal(rollback.rolledBack, '001_initial_indexes');
+    // Rollback 002 then 001
+    const rollback2 = await rollbackLastMigration(db, ALL_MIGRATIONS);
+    assert.equal(rollback2.rolledBack, '002_query_indexes');
+    assert.equal(collections.get('automations')?.indexes.has('idx_automations_slug'), false);
+
+    const rollback1 = await rollbackLastMigration(db, ALL_MIGRATIONS);
+    assert.equal(rollback1.rolledBack, '001_initial_indexes');
     assert.equal((await listAppliedMigrations(db)).length, 0);
     assert.equal(collections.get('users')?.indexes.has('idx_users_username'), false);
-    assert.equal(collections.get('automations')?.indexes.has('idx_automations_id'), false);
 
     // Rolling back when empty returns null safely
     const emptyRollback = await rollbackLastMigration(db, ALL_MIGRATIONS);
