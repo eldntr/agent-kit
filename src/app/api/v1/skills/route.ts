@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { SkillsRepository } from '@/system/db/catalog-repo';
+import { createSkillSchema, parseJsonBody } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,8 +27,11 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const payload = await req.json();
-    const auth = await resolveRequestAuth(req, payload?.user_id);
+    const parsed = await parseJsonBody(req, createSkillSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const payload = parsed.data;
+    const auth = await resolveRequestAuth(req, payload.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }

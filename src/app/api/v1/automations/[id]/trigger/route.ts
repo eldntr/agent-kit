@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { executeAutomationRun } from '@/system/automations/executor';
 import { AutomationRepository } from '@/system/db/automation-repo';
+import { parseJsonBody, triggerAutomationSchema } from '@/system/http/validation';
 
 export const maxDuration = 180;
 export const dynamic = 'force-dynamic';
@@ -10,8 +11,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const startTime = Date.now();
   try {
     const { id } = await params;
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, triggerAutomationSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }

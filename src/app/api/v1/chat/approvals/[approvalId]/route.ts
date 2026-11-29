@@ -1,11 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolvePendingApproval } from '@/llm/approval';
 import { resolveRequestAuth } from '@/system/auth';
+import { approvalDecisionSchema, parseJsonBody } from '@/system/http/validation';
 
 export async function POST(req: NextRequest, context: { params: Promise<{ approvalId: string }> }) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, approvalDecisionSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
@@ -14,8 +18,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ approv
     const outcome = resolvePendingApproval({
       approvalId,
       userId: auth.userId,
-      approved: Boolean(body?.approved),
-      note: typeof body?.note === 'string' ? body.note : undefined,
+      approved: body.approved,
+      note: body.note,
     });
 
     if (outcome === 'not_found') {
@@ -31,7 +35,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ approv
     return NextResponse.json({
       success: true,
       approval_id: approvalId,
-      approved: Boolean(body?.approved),
+      approved: body.approved,
     });
   } catch (err: any) {
     return NextResponse.json(

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ApiKeysRepository } from '@/system/db/auth-repo';
+import { createApiKeySchema, parseJsonBody } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,21 +23,19 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, createApiKeySchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    if (!name) {
-      return NextResponse.json({ error: 'API key name is required' }, { status: 400 });
-    }
-
     const { record, rawKey } = await ApiKeysRepository.createKey({
       userId: auth.userId,
-      name,
-      scopes: Array.isArray(body?.scopes) ? body.scopes : undefined,
+      name: body.name,
+      scopes: body.scopes,
     });
 
     return NextResponse.json({

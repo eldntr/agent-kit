@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
+import { createSessionSchema, parseJsonBody } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,17 +23,19 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const payload = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, payload?.user_id);
+    const parsed = await parseJsonBody(req, createSessionSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const payload = parsed.data;
+    const auth = await resolveRequestAuth(req, payload.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    const initialModel =
-      typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined;
+    const initialModel = payload.model?.trim() ? payload.model.trim() : undefined;
     const session = await ChatSessionRepository.createSession(
-      payload?.title || 'New chat',
-      payload?.id,
+      payload.title || 'New chat',
+      payload.id,
       auth.userId,
       initialModel ? { model: initialModel } : undefined
     );

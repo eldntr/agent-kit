@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
-import { AutomationRepository } from '@/system/db/automation-repo';
 import { isValidCronExpression } from '@/system/automations/cron-scheduler';
+import { AutomationRepository } from '@/system/db/automation-repo';
+import { createAutomationSchema, parseJsonBody } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,14 +27,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, createAutomationSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
-    }
-
-    if (!body.name || !body.name.trim()) {
-      return NextResponse.json({ error: 'Nama otomasi wajib diisi' }, { status: 400 });
     }
 
     if (

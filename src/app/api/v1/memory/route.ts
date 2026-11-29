@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { UserMemoryRepository } from '@/system/db/chat-repo';
+import { parseJsonBody, saveMemorySchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,22 +27,20 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, saveMemorySchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    const content = typeof body?.content === 'string' ? body.content.trim() : '';
-    if (!content) {
-      return NextResponse.json({ error: 'Memory content is required' }, { status: 400 });
-    }
-
     const record = await UserMemoryRepository.saveMemory({
       userId: auth.userId,
-      content,
-      category: typeof body?.category === 'string' ? body.category : undefined,
-      tags: Array.isArray(body?.tags) ? body.tags : undefined,
+      content: body.content,
+      category: body.category,
+      tags: body.tags,
     });
 
     return NextResponse.json({

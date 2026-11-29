@@ -1,15 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { attachSessionCookie } from '@/system/auth';
 import { UserRepository } from '@/system/db/auth-repo';
+import { parseJsonBody, registerSchema } from '@/system/http/validation';
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const { username, password, name, email } = body;
+    const parsed = await parseJsonBody(req, registerSchema);
+    if (!parsed.ok) return parsed.response;
 
-    if (!username || !password) {
-      return NextResponse.json({ error: 'Username dan password wajib diisi' }, { status: 400 });
-    }
+    const { username, password, name, email } = parsed.data;
 
     const user = await UserRepository.register({
       username,

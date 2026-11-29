@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getDefaultModelId } from '@/llm/client';
 import { resolveRequestAuth } from '@/system/auth';
 import { ModelRepository, type SaveModelInput } from '@/system/db/catalog-repo';
+import { parseJsonBody, saveModelSchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,10 +25,11 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => ({}))) as SaveModelInput & {
-      user_id?: string;
-    };
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, saveModelSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data as SaveModelInput & { user_id?: string };
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
