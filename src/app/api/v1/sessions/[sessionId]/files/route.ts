@@ -1,6 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
+import {
+  isSafeIdentifier,
+  parseJsonBody,
+  sanitizeFilename,
+  saveSessionFileSchema,
+} from '@/system/http/validation';
 import { syncFileToSandbox } from '@/system/sandbox/runner';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
@@ -11,8 +17,8 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
     }
 
     const { sessionId } = await context.params;
-    if (!sessionId) {
-      return NextResponse.json({ error: 'Session ID is required' }, { status: 400 });
+    if (!sessionId || !isSafeIdentifier(sessionId)) {
+      return NextResponse.json({ error: 'Valid session ID is required' }, { status: 400 });
     }
 
     const session = await ChatSessionRepository.getSession(sessionId);
@@ -38,17 +44,22 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
 export async function POST(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
     const { sessionId } = await context.params;
-    const body = await req.json();
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    if (!sessionId || !isSafeIdentifier(sessionId)) {
+      return NextResponse.json({ error: 'Valid session ID is required' }, { status: 400 });
+    }
+
+    const parsed = await parseJsonBody(req, saveSessionFileSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    if (!sessionId || !body.filename || body.content === undefined) {
-      return NextResponse.json(
-        { error: 'Session ID, filename, and content are required' },
-        { status: 400 }
-      );
+    const safeFilename = sanitizeFilename(body.filename);
+    if (!safeFilename) {
+      return NextResponse.json({ error: 'Invalid filename' }, { status: 400 });
     }
 
     const session = await ChatSessionRepository.getSession(sessionId);
@@ -60,8 +71,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ sessio
     const saved = await SessionFilesRepository.saveFile({
       sessionId,
       userId: auth.userId,
-      filename: body.filename,
-      content: String(body.content),
+      filename: safeFilename,
+      content: body.content,
       encoding,
       fileType: body.file_type,
       summary: body.summary,

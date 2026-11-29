@@ -30,6 +30,28 @@ import { getToolDomain, selectSingleStageToolBatch } from './stage-gate';
 import { consumeLlmStreamTurn } from './stream-turn';
 import { executeToolBatch } from './tool-executor';
 
+/**
+ * Checks whether a tool name satisfies an optional allowlist (exact match or `<prefix>:*`).
+ */
+export function isToolAllowed(toolName: string, allowlist?: ReadonlyArray<string>): boolean {
+  if (!Array.isArray(allowlist) || allowlist.length === 0) {
+    return true;
+  }
+  const normalizedTarget = toolName.trim().toLowerCase();
+  for (const rawPattern of allowlist) {
+    const pattern = String(rawPattern || '')
+      .trim()
+      .toLowerCase();
+    if (!pattern) continue;
+    if (pattern === '*' || pattern === normalizedTarget) return true;
+    if (pattern.endsWith(':*')) {
+      const prefix = pattern.slice(0, -1);
+      if (normalizedTarget.startsWith(prefix)) return true;
+    }
+  }
+  return false;
+}
+
 export async function* streamAgentChat(
   payload: ChatStreamPayload,
   headerUserId = 'default',
@@ -138,13 +160,18 @@ export async function* streamAgentChat(
         }
       : undefined;
 
+  const allowedTools =
+    Array.isArray(payload.allowed_tools) && payload.allowed_tools.length > 0
+      ? payload.allowed_tools
+      : undefined;
+
   const localTools = buildSessionAndBuiltinTools(sessionId, effUserId, {
     depth,
     signal,
     model: effModel,
     approvalMode,
     runSubagent: subagentRunner,
-  });
+  }).filter((t) => isToolAllowed(t.name, allowedTools));
   const localToolMap = new Map<string, AgentToolDefinition>();
   for (const t of localTools) {
     localToolMap.set(t.name, t);
@@ -158,7 +185,9 @@ export async function* streamAgentChat(
 
   const mcpToolMap = new Map<string, MCPToolEntry>();
   for (const mt of [...mcpTools, ...customMcpTools]) {
-    mcpToolMap.set(mt.prefixedName, mt);
+    if (isToolAllowed(mt.prefixedName, allowedTools)) {
+      mcpToolMap.set(mt.prefixedName, mt);
+    }
   }
 
   const openAiTools: OpenAI.Chat.Completions.ChatCompletionTool[] = [

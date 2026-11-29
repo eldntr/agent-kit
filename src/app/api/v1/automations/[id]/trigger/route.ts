@@ -15,9 +15,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!parsed.ok) return parsed.response;
 
     const body = parsed.data;
-    const auth = await resolveRequestAuth(req, body.user_id);
+    const auth = await resolveRequestAuth(req, body.user_id, 'automations:trigger');
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
     }
 
     const auto = await AutomationRepository.getAutomation(id, auth.userId);

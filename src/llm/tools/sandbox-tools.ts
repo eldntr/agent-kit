@@ -1,4 +1,5 @@
 import { SessionFilesRepository } from '../../system/db/chat-repo';
+import { sanitizeFilename } from '../../system/http/validation';
 import { runLinuxSandbox, runPythonSandbox, syncFileToSandbox } from '../../system/sandbox/runner';
 import type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext } from './types';
 
@@ -82,7 +83,10 @@ export function buildSandboxTools(
         required: ['filename', 'content'],
       },
       execute: async ({ filename, content, summary }) => {
-        const cleanName = String(filename || 'file.txt').replace(/[^a-zA-Z0-9_.-]/g, '_');
+        const cleanName = sanitizeFilename(String(filename || 'file.txt'));
+        if (!cleanName) {
+          return JSON.stringify({ error: 'Invalid filename: path segments or dotfiles rejected.' });
+        }
         const ext = cleanName.split('.').pop()?.toLowerCase();
         const ftype: 'csv' | 'json' | 'txt' | 'other' =
           ext === 'csv'

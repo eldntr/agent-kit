@@ -2,15 +2,19 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { streamAgentChat } from '@/llm/orchestrator';
 import type { ChatStreamPayload } from '@/llm/types';
 import { resolveRequestAuth } from '@/system/auth';
+import { chatStreamSchema, parseJsonBody } from '@/system/http/validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  const payload = (await req.json().catch(() => ({}))) as ChatStreamPayload;
-  const auth = await resolveRequestAuth(req, payload?.user_id);
+  const parsed = await parseJsonBody(req, chatStreamSchema);
+  if (!parsed.ok) return parsed.response;
+
+  const payload = parsed.data as ChatStreamPayload;
+  const auth = await resolveRequestAuth(req, payload.user_id, 'chat:stream');
   if (auth.error) {
-    return NextResponse.json({ error: auth.error }, { status: 401 });
+    return NextResponse.json({ error: auth.error }, { status: auth.status ?? 401 });
   }
 
   const encoder = new TextEncoder();

@@ -1,12 +1,16 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { SkillsRepository } from '@/system/db/catalog-repo';
+import { parseJsonBody, updateSkillSchema } from '@/system/http/validation';
 
 export async function PUT(req: NextRequest, context: { params: Promise<{ skillId: string }> }) {
   try {
     const { skillId } = await context.params;
-    const payload = await req.json();
-    const auth = await resolveRequestAuth(req, payload?.user_id);
+    const parsed = await parseJsonBody(req, updateSkillSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const payload = parsed.data;
+    const auth = await resolveRequestAuth(req, payload.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }

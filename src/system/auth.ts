@@ -2,10 +2,12 @@ import crypto from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { appConfig } from './config/env';
 import { ApiKeysRepository } from './db/auth-repo';
+import { getDb } from './db/connection';
 
 export const SESSION_COOKIE_NAME = 'agent_kit_session';
 
 export interface SessionTokenPayload {
+  jti: string;
   userId: string;
   username: string;
   exp: number;
@@ -16,8 +18,9 @@ export interface RequestAuthResult {
   userId: string;
   tokenUserId?: string;
   authMethod: 'cookie' | 'api_key' | 'anonymous';
+  scopes?: string[];
   error?: string;
-  status?: 401;
+  status?: 401 | 403;
 }
 
 function toBase64Url(input: string | Buffer): string {
@@ -29,7 +32,30 @@ function fromBase64Url(input: string): string {
 }
 
 /**
- * Signs a session identity payload using HMAC-SHA256 with expiration timestamp.
+ * Checks whether an API key's granted `scopes` permit `requiredScope`.
+ */
+export function hasApiKeyScope(
+  scopes: ReadonlyArray<string> | undefined,
+  requiredScope?: string
+): boolean {
+  if (!requiredScope) return true;
+  if (!Array.isArray(scopes) || scopes.length === 0) return false;
+  const req = requiredScope.trim().toLowerCase();
+  const [reqDomain] = req.split(':');
+
+  for (const raw of scopes) {
+    const scope = String(raw || '')
+      .trim()
+      .toLowerCase();
+    if (!scope) continue;
+    if (scope === '*' || scope === req) return true;
+    if (scope.endsWith(':*') && scope.slice(0, -2) === reqDomain) return true;
+  }
+  return false;
+}
+
+/**
+ * Signs a session identity payload using HMAC-SHA256 with unique `jti` and expiration.
  */
 export function signSessionToken(
   payload: { userId: string; username: string },
@@ -38,6 +64,7 @@ export function signSessionToken(
   nowMs = Date.now()
 ): string {
   const fullPayload: SessionTokenPayload = {
+    jti: crypto.randomUUID(),
     userId: payload.userId,
     username: payload.username.trim().toLowerCase(),
     exp: Math.floor(nowMs / 1000) + ttlSeconds,
@@ -74,7 +101,7 @@ export function verifySessionToken(
   }
 
   try {
-    const parsed = JSON.parse(fromBase64Url(encodedPayload)) as SessionTokenPayload;
+    const parsed = JSON.parse(fromBase64Url(encodedPayload)) as Partial<SessionTokenPayload>;
     if (
       !parsed ||
       typeof parsed.userId !== 'string' ||
@@ -86,9 +113,53 @@ export function verifySessionToken(
     if (Math.floor(nowMs / 1000) >= parsed.exp) {
       return null;
     }
-    return parsed;
+    return {
+      jti: typeof parsed.jti === 'string' && parsed.jti ? parsed.jti : encodedPayload.slice(0, 24),
+      userId: parsed.userId,
+      username: parsed.username,
+      exp: parsed.exp,
+    };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Revokes an active session cookie token until its expiration timestamp.
+ */
+export async function revokeSessionToken(token: string | undefined): Promise<void> {
+  const verified = verifySessionToken(token, appConfig.auth.sessionSecret);
+  if (!verified?.jti) return;
+
+  try {
+    const db = await getDb();
+    await db.collection('revoked_tokens').updateOne(
+      { jti: verified.jti },
+      {
+        $setOnInsert: {
+          jti: verified.jti,
+          user_id: verified.username,
+          expires_at: new Date(verified.exp * 1000),
+          revoked_at: new Date().toISOString(),
+        },
+      },
+      { upsert: true }
+    );
+  } catch {
+    // Non-fatal if DB unreachable during logout
+  }
+}
+
+export async function isSessionTokenRevoked(jti: string): Promise<boolean> {
+  if (!jti) return false;
+  try {
+    const db = await getDb();
+    const found = await db
+      .collection('revoked_tokens')
+      .findOne({ jti }, { projection: { _id: 1 } });
+    return Boolean(found);
+  } catch {
+    return false;
   }
 }
 
@@ -136,7 +207,8 @@ function extractApiKeyFromHeaders(req: NextRequest): string | null {
  */
 export async function resolveRequestAuth(
   req: NextRequest,
-  requestedBodyUserId?: unknown
+  requestedBodyUserId?: unknown,
+  requiredScope?: string
 ): Promise<RequestAuthResult> {
   const explicitApiKey = extractApiKeyFromHeaders(req);
   if (explicitApiKey) {
@@ -146,8 +218,19 @@ export async function resolveRequestAuth(
         authenticated: false,
         userId: 'default',
         authMethod: 'api_key',
-        error: 'Invalid or revoked API key',
+        error: 'Invalid, expired, or revoked API key',
         status: 401,
+      };
+    }
+    if (!hasApiKeyScope(keyRecord.scopes, requiredScope)) {
+      return {
+        authenticated: true,
+        userId: keyRecord.user_id,
+        tokenUserId: keyRecord.id,
+        authMethod: 'api_key',
+        scopes: keyRecord.scopes,
+        error: `API key missing required scope '${requiredScope}'`,
+        status: 403,
       };
     }
     return {
@@ -155,17 +238,28 @@ export async function resolveRequestAuth(
       userId: keyRecord.user_id,
       tokenUserId: keyRecord.id,
       authMethod: 'api_key',
+      scopes: keyRecord.scopes,
     };
   }
 
   const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const sessionToken = verifySessionToken(cookieVal, appConfig.auth.sessionSecret);
   if (sessionToken) {
+    if (await isSessionTokenRevoked(sessionToken.jti)) {
+      return {
+        authenticated: false,
+        userId: 'default',
+        authMethod: 'cookie',
+        error: 'Session has been revoked. Please log in again.',
+        status: 401,
+      };
+    }
     return {
       authenticated: true,
       userId: sessionToken.username,
       tokenUserId: sessionToken.userId,
       authMethod: 'cookie',
+      scopes: ['*'],
     };
   }
 

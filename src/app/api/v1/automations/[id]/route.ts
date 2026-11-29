@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { AutomationRepository } from '@/system/db/automation-repo';
 import { isValidCronExpression } from '@/system/automations/cron-scheduler';
+import { parseJsonBody, updateAutomationSchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -32,8 +33,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, updateAutomationSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }

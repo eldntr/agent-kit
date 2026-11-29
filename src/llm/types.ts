@@ -23,6 +23,7 @@ export interface ChatStreamPayload {
   session_id?: string;
   user_id?: string;
   active_skills?: string[];
+  allowed_tools?: string[];
   custom_rules?: string;
   extra_context?: string;
   custom_mcps?: Record<string, any>[];

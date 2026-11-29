@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
+import { getSchedulerStatus } from '@/system/automations/cron-scheduler';
 import { getAppBranding } from '@/system/config/app-manifest';
 import { getDb } from '@/system/db/connection';
 import { SANDBOX_ENGINE } from '@/system/sandbox/runner';
-import { getSchedulerStatus } from '@/system/automations/cron-scheduler';
 
 export async function GET() {
   const branding = getAppBranding();
   const scheduler = getSchedulerStatus();
   try {
-    await getDb();
+    const db = await getDb();
+    await db.command({ ping: 1 });
     return NextResponse.json({
       status: 'healthy',
       app: branding.name,
@@ -17,14 +18,18 @@ export async function GET() {
       sandbox_mode: SANDBOX_ENGINE,
       scheduler,
     });
-  } catch (err: any) {
-    return NextResponse.json({
-      status: 'degraded',
-      app: branding.name,
-      service: branding.serviceName,
-      mongodb_connected: false,
-      scheduler,
-      error: err?.message || String(err),
-    });
+  } catch (err) {
+    console.error('[Healthcheck] Dependency check failed:', err);
+    return NextResponse.json(
+      {
+        status: 'degraded',
+        app: branding.name,
+        service: branding.serviceName,
+        mongodb_connected: false,
+        scheduler,
+        error: 'Dependency check failed',
+      },
+      { status: 503 }
+    );
   }
 }

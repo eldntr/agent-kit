@@ -1,11 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
+import { parseJsonBody, verifyModelSchema } from '@/system/http/validation';
 import { createOpenAIClient } from '@/llm/client';
-
-interface VerifyModelBody {
-  model?: unknown;
-}
 
 function sanitizeErrorMessage(raw: string): string {
   return raw
@@ -16,13 +13,15 @@ function sanitizeErrorMessage(raw: string): string {
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
   try {
-    const auth = await resolveRequestAuth(req);
+    const parsed = await parseJsonBody(req, verifyModelSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const auth = await resolveRequestAuth(req, parsed.data.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    const body = (await req.json().catch(() => ({}))) as VerifyModelBody;
-    const cleanModel = typeof body?.model === 'string' ? body.model.trim() : '';
+    const cleanModel = parsed.data.model.trim();
 
     if (
       !cleanModel ||

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
+import { parseJsonBody, updateSessionSchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
@@ -34,7 +35,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
-    const auth = await resolveRequestAuth(req);
+    const parsed = await parseJsonBody(req, updateSessionSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const body = parsed.data;
+    const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
@@ -45,10 +50,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ sessi
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }
 
-    const body = (await req.json().catch(() => ({}))) as {
-      model?: unknown;
-      title?: unknown;
-    };
     const patch: Record<string, string> = {};
 
     if (typeof body.model === 'string') {

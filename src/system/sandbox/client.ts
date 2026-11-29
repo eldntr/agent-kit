@@ -1,9 +1,12 @@
-import path from 'path';
 import { appConfig } from '../config/env';
 import { ServicesRepository } from '../db/catalog-repo';
 import { SessionFilesRepository } from '../db/chat-repo';
+import { isSafeIdentifier, sanitizeFilename } from '../http/validation';
 
 export type RemoteSandboxRuntime = 'bash' | 'python';
+
+const MAX_ARTIFACTS_PER_EXEC = 10;
+const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
 
 interface RemoteChartArtifact {
   filename?: string;
@@ -53,8 +56,15 @@ async function persistChartArtifact(
   chart: RemoteChartArtifact
 ): Promise<string | null> {
   if (!chart.filename || !chart.data_base64) return null;
-  const rawName = path.basename(chart.filename).replace(/[^a-zA-Z0-9_.-]/g, '_');
-  const safeName = rawName.toLowerCase().endsWith('.png') ? rawName : `${rawName}.png`;
+  if (Buffer.byteLength(chart.data_base64, 'base64') > MAX_ARTIFACT_BYTES) {
+    console.warn(`[Sandbox] Skipping chart artifact '${chart.filename}': exceeds 5MB limit`);
+    return null;
+  }
+  const safeBase = sanitizeFilename(chart.filename);
+  if (!safeBase) return null;
+  const safeName = safeBase.toLowerCase().endsWith('.png')
+    ? safeBase
+    : `${safeBase.slice(0, 120)}.png`;
 
   const saved = await SessionFilesRepository.saveFile({
     sessionId,
@@ -87,10 +97,21 @@ export async function execInRemoteSandbox(params: {
 }): Promise<string> {
   const uid = (params.userId || 'default').trim() || 'default';
   const sid = (params.sessionId || 'ephemeral').trim() || 'ephemeral';
+  if (!isSafeIdentifier(uid) || !isSafeIdentifier(sid)) {
+    return 'Invalid user or session identifier for sandbox execution.';
+  }
 
   const service = await ServicesRepository.getService('sandbox');
   if (!service) {
     return 'Sandbox service is not configured or inactive in the services catalog.';
+  }
+
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build' &&
+    !appConfig.sandbox.apiToken
+  ) {
+    return 'Sandbox service misconfigured: SANDBOX_API_TOKEN is required in production.';
   }
 
   const effTimeoutMs = params.timeoutMs ?? service.timeout_ms ?? appConfig.sandbox.timeoutMs;
@@ -134,7 +155,7 @@ export async function execInRemoteSandbox(params: {
   }
 
   const chartNotices: string[] = [];
-  for (const chart of payload.artifacts?.charts || []) {
+  for (const chart of (payload.artifacts?.charts || []).slice(0, MAX_ARTIFACTS_PER_EXEC)) {
     try {
       const chartUrl = await persistChartArtifact(sid, uid, chart);
       if (chartUrl) {
@@ -149,13 +170,19 @@ export async function execInRemoteSandbox(params: {
   }
 
   const fileNotices: string[] = [];
-  for (const file of payload.artifacts?.files || []) {
+  for (const file of (payload.artifacts?.files || []).slice(0, MAX_ARTIFACTS_PER_EXEC)) {
     if (!file.filename || typeof file.content !== 'string') continue;
+    const safeName = sanitizeFilename(file.filename);
+    if (!safeName) continue;
+    if (Buffer.byteLength(file.content, 'utf8') > MAX_ARTIFACT_BYTES) {
+      console.warn(`[Sandbox] Skipping file artifact '${safeName}': exceeds 5MB limit`);
+      continue;
+    }
     try {
       const saved = await SessionFilesRepository.saveFile({
         sessionId: sid,
         userId: uid,
-        filename: file.filename,
+        filename: safeName,
         content: file.content,
         summary: `Generated in ${params.runtime} sandbox`,
       });
@@ -187,6 +214,8 @@ export async function uploadFileToRemoteSandbox(params: {
 }): Promise<void> {
   const uid = (params.userId || 'default').trim() || 'default';
   const sid = (params.sessionId || 'ephemeral').trim() || 'ephemeral';
+  const safeFilename = sanitizeFilename(params.filename);
+  if (!isSafeIdentifier(uid) || !isSafeIdentifier(sid) || !safeFilename) return;
   const service = await ServicesRepository.getService('sandbox');
   if (!service) return;
 
@@ -199,7 +228,7 @@ export async function uploadFileToRemoteSandbox(params: {
       method: 'POST',
       headers: buildSandboxHeaders(true),
       body: JSON.stringify({
-        filename: params.filename,
+        filename: safeFilename,
         content: params.content,
         subdir: params.subdir === '' ? '' : 'data',
       }),
@@ -219,7 +248,7 @@ export async function uploadFileToRemoteSandbox(params: {
 export async function deleteRemoteSessionSandbox(userId: string, sessionId: string): Promise<void> {
   const uid = (userId || 'default').trim() || 'default';
   const sid = (sessionId || '').trim();
-  if (!sid) return;
+  if (!sid || !isSafeIdentifier(uid) || !isSafeIdentifier(sid)) return;
 
   const service = await ServicesRepository.getService('sandbox');
   if (!service) return;

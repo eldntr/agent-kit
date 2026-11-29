@@ -2,37 +2,26 @@ import { type NextRequest, NextResponse } from 'next/server';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
+import { parseJsonBody, verifyMcpServerSchema } from '@/system/http/validation';
 import { assertSafeOutboundUrl } from '@/system/security/ssrf';
 import { connectMcpClient } from '@/llm/mcp/client-manager';
-
-interface VerifyServerInput {
-  name?: string;
-  url?: string;
-  transport?: string;
-  headers?: Record<string, string>;
-}
 
 export async function POST(req: NextRequest) {
   let client: Client | null = null;
   try {
-    const auth = await resolveRequestAuth(req);
+    const parsed = await parseJsonBody(req, verifyMcpServerSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const auth = await resolveRequestAuth(req, parsed.data.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
 
-    const body = (await req.json().catch(() => ({}))) as { server?: VerifyServerInput };
-    const server = body?.server;
-
-    if (!server || typeof server.url !== 'string' || !server.url.trim()) {
-      return NextResponse.json(
-        { status: 'error', message: 'Server endpoint URL is required' },
-        { status: 400 }
-      );
-    }
+    const server = parsed.data.server;
 
     let parsedUrl: URL;
     try {
-      parsedUrl = await assertSafeOutboundUrl(server.url.trim());
+      parsedUrl = await assertSafeOutboundUrl(server.url);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Invalid MCP endpoint URL';
       return NextResponse.json({ status: 'error', message: msg }, { status: 400 });

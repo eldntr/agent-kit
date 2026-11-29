@@ -61,7 +61,7 @@ describe('API hardening: rate limiting & Zod request validation', () => {
     assert.equal(validateBody(loginSchema, { username: '', password: 'secret' }).ok, false);
 
     assert.equal(
-      validateBody(registerSchema, { username: 'bob', password: 'pw', name: 'Bob' }).ok,
+      validateBody(registerSchema, { username: 'bob', password: 'password123', name: 'Bob' }).ok,
       true
     );
     assert.equal(validateBody(createApiKeySchema, { name: 'CI Token' }).ok, true);

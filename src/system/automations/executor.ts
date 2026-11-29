@@ -2,6 +2,7 @@ import type { AutomationRecord } from '../db/automation-repo';
 import { AutomationRepository } from '../db/automation-repo';
 import { AutomationRunsRepository, type AutomationTriggerSource } from '../db/automation-repo';
 import { ChatSessionRepository } from '../db/chat-repo';
+import { isSafeIdentifier } from '../http/validation';
 import { streamAgentChat } from '../../llm/orchestrator';
 import type { ApprovalMode } from '../../llm/approval';
 import type { AgentUsageSummary, ChatStreamPayload } from '../../llm/types';
@@ -70,9 +71,12 @@ export async function executeAutomationRun(
 
   const cleanPromptPreview = prompt.replace(/\n/g, ' ').slice(0, 42);
   const sessionTitle = `⚡ [${auto.name}] ${cleanPromptPreview}`;
+  const requestedSessionId = typeof body.session_id === 'string' ? body.session_id.trim() : '';
+  if (requestedSessionId && !isSafeIdentifier(requestedSessionId)) {
+    throw new Error('Invalid session_id format');
+  }
   const sessionId =
-    (typeof body.session_id === 'string' && body.session_id.trim()) ||
-    `auto_${auto.slug.replace(/[^a-z0-9_-]/g, '_')}_${Date.now()}`;
+    requestedSessionId || `auto_${auto.slug.replace(/[^a-z0-9_-]/g, '_')}_${Date.now()}`;
 
   const plugins = resolveAutomationPlugins(auto, body);
 
@@ -121,6 +125,10 @@ export async function executeAutomationRun(
       system_prompt: effectiveSystemPrompt,
       custom_rules: effectiveCustomRules || undefined,
       active_skills: effectiveSkills,
+      allowed_tools:
+        Array.isArray(auto.allowed_tools) && auto.allowed_tools.length > 0
+          ? auto.allowed_tools
+          : undefined,
       model: effectiveModel,
       fallback_models: effectiveFallbackModels,
       temperature: effectiveTemp,

@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       userId: auth.userId,
       name: body.name,
       scopes: body.scopes,
+      expiresInDays: body.expires_in_days,
     });
 
     return NextResponse.json({

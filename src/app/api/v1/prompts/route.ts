@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
 import { PromptsRepository } from '@/system/db/catalog-repo';
+import { parseJsonBody, savePromptSchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -25,8 +26,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const auth = await resolveRequestAuth(req, body?.user_id);
+    const parsed = await parseJsonBody(req, savePromptSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const auth = await resolveRequestAuth(req, parsed.data.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
     }
@@ -37,14 +40,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: admin role required' }, { status: 403 });
     }
 
-    const { name, content } = body;
-
-    if (!name || typeof content !== 'string') {
-      return NextResponse.json(
-        { error: 'Field `name` dan `content` wajib diisi' },
-        { status: 400 }
-      );
-    }
+    const { name, content } = parsed.data;
 
     await PromptsRepository.savePrompt(name, content);
     return NextResponse.json({

@@ -27,6 +27,7 @@ export interface ApiKeyRecord {
   prefix: string;
   scopes: string[];
   created_at: string;
+  expires_at?: string | null;
   last_used_at: string | null;
   revoked_at: string | null;
 }
@@ -214,6 +215,7 @@ export class ApiKeysRepository {
     userId: string;
     name: string;
     scopes?: string[];
+    expiresInDays?: number;
   }): Promise<{ record: ApiKeyRecord; rawKey: string }> {
     const cleanName = params.name.trim();
     if (!cleanName) {
@@ -224,6 +226,10 @@ export class ApiKeysRepository {
     const now = utcNowIso();
     const { rawKey, prefix, keyHash } = generateRawApiKey();
     const userId = (params.userId || 'default').trim() || 'default';
+    const expiresAt =
+      typeof params.expiresInDays === 'number' && params.expiresInDays > 0
+        ? new Date(Date.now() + Math.trunc(params.expiresInDays) * 86_400_000).toISOString()
+        : null;
 
     const doc = {
       id: `key_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`,
@@ -233,6 +239,7 @@ export class ApiKeysRepository {
       key_hash: keyHash,
       scopes: Array.isArray(params.scopes) && params.scopes.length > 0 ? params.scopes : ['*'],
       created_at: now,
+      expires_at: expiresAt,
       last_used_at: null,
       revoked_at: null,
     };
@@ -255,6 +262,13 @@ export class ApiKeysRepository {
       revoked_at: null,
     });
     if (!doc) return null;
+
+    if (typeof doc.expires_at === 'string' && doc.expires_at) {
+      const expMs = Date.parse(doc.expires_at);
+      if (Number.isFinite(expMs) && expMs <= Date.now()) {
+        return null;
+      }
+    }
 
     const now = utcNowIso();
     await db
