@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Brain,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Loader2,
-  Sparkles,
-} from 'lucide-react';
+import { Brain, CheckCircle2, ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
 import type { ToolTraceItem } from '../../../../shared';
 import { ToolTraceCard } from './ToolTraceCard';
 import styles from './chat.module.css';
@@ -44,15 +37,11 @@ export function ReasoningStepCard({
   const isOpen = manualOpen ?? isRunning;
 
   const summaryTitle = getStepSummaryTitle(tools, title);
-  const completedTools = tools.filter(
-    (t) => t.status === 'done' || Boolean(t.output)
-  ).length;
+  const completedTools = tools.filter((t) => t.status === 'done' || Boolean(t.output)).length;
 
   return (
     <div
-      className={`${styles.reasoningCard} ${
-        isRunning ? styles.reasoningCardRunning : ''
-      }`.trim()}
+      className={`${styles.reasoningCard} ${isRunning ? styles.reasoningCardRunning : ''}`.trim()}
     >
       <button
         type="button"
@@ -62,10 +51,7 @@ export function ReasoningStepCard({
       >
         <div className={styles.reasoningLeft}>
           {isRunning ? (
-            <Loader2
-              size={14}
-              className={`animate-spin ${styles.reasoningIconAmber}`}
-            />
+            <Loader2 size={14} className={`animate-spin ${styles.reasoningIconAmber}`} />
           ) : (
             <CheckCircle2 size={14} className={styles.reasoningIconEmerald} />
           )}

@@ -8,9 +8,7 @@ interface AccessAndMemoryTabProps {
   activeUserId: string;
 }
 
-export default function AccessAndMemoryTab({
-  activeUserId,
-}: AccessAndMemoryTabProps) {
+export default function AccessAndMemoryTab({ activeUserId }: AccessAndMemoryTabProps) {
   const {
     keys,
     memories,
@@ -39,13 +37,9 @@ export default function AccessAndMemoryTab({
         <div className={styles.sliderHeader}>
           <div className={styles.cardTitleGroup}>
             <KeyRound size={15} className={styles.cardTitleIcon} />
-            <strong className={styles.cardTitleText}>
-              API Keys ({keys.length})
-            </strong>
+            <strong className={styles.cardTitleText}>API Keys ({keys.length})</strong>
           </div>
-          <span className={styles.cardSubLabel}>
-            Bearer token for webhooks &amp; scripts
-          </span>
+          <span className={styles.cardSubLabel}>Bearer token for webhooks &amp; scripts</span>
         </div>
 
         <form onSubmit={handleCreateKey} className={styles.inlineForm}>
@@ -64,12 +58,7 @@ export default function AccessAndMemoryTab({
         {createdRawKey && (
           <div className={`${styles.infoBox} ${styles.rawKeyBox}`}>
             <code className={styles.rawKeyCode}>{createdRawKey}</code>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={copyRawKey}
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={copyRawKey}>
               {copiedKey ? <Check size={12} /> : <Copy size={12} />}
               {copiedKey ? 'Copied' : 'Copy'}
             </Button>
@@ -140,9 +129,7 @@ export default function AccessAndMemoryTab({
 
         <div className={styles.rowStackScroll}>
           {memories.length === 0 ? (
-            <span className={styles.helperText}>
-              No cross-session memories stored yet.
-            </span>
+            <span className={styles.helperText}>No cross-session memories stored yet.</span>
           ) : (
             memories.map((mem) => (
               <div key={mem.id} className={styles.serverRow}>

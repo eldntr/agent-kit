@@ -1,12 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { AutomationRepository } from '@/system/db/automation-repo';
 import { isValidCronExpression } from '@/system/automations/cron-scheduler';
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -17,10 +14,7 @@ export async function GET(
     const auto = await AutomationRepository.getAutomation(id, auth.userId);
 
     if (!auto) {
-      return NextResponse.json(
-        { error: `Otomasi '${id}' tidak ditemukan` },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: `Otomasi '${id}' tidak ditemukan` }, { status: 404 });
     }
 
     return NextResponse.json({
@@ -35,10 +29,7 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
@@ -58,16 +49,9 @@ export async function PUT(
       );
     }
 
-    const updated = await AutomationRepository.updateAutomation(
-      id,
-      body,
-      auth.userId
-    );
+    const updated = await AutomationRepository.updateAutomation(id, body, auth.userId);
     if (!updated) {
-      return NextResponse.json(
-        { error: `Otomasi '${id}' tidak ditemukan` },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: `Otomasi '${id}' tidak ditemukan` }, { status: 404 });
     }
 
     return NextResponse.json({
@@ -83,10 +67,7 @@ export async function PUT(
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -96,10 +77,7 @@ export async function DELETE(
     const { id } = await params;
     const deleted = await AutomationRepository.deleteAutomation(id, auth.userId);
     if (!deleted) {
-      return NextResponse.json(
-        { error: `Otomasi '${id}' tidak ditemukan` },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: `Otomasi '${id}' tidak ditemukan` }, { status: 404 });
     }
 
     return NextResponse.json({

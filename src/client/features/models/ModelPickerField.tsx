@@ -1,4 +1,5 @@
-import React, { useRef } from 'react';
+import type React from 'react';
+import { useRef } from 'react';
 import { AlertCircle, BookmarkPlus, CheckCircle2, Play } from 'lucide-react';
 import type { ModelCatalogItem } from '../../../shared';
 import { Button, FieldLabel, Input, Select } from '../../ui';
@@ -27,26 +28,15 @@ export default function ModelPickerField({
   label = 'LLM Model',
 }: ModelPickerFieldProps) {
   const rawInputRef = useRef<HTMLInputElement | null>(null);
-  const {
-    isVerifying,
-    isSaving,
-    verifyResult,
-    clearVerifyResult,
-    verifyModel,
-    saveModel,
-  } = useModelActions({ onRefreshModels });
+  const { isVerifying, isSaving, verifyResult, clearVerifyResult, verifyModel, saveModel } =
+    useModelActions({ onRefreshModels });
 
   const trimmedValue = value.trim();
   const isKnownPreset = models.some((m) => m.model_id === trimmedValue);
   const selectValue =
-    allowEmptyDefault && !trimmedValue
-      ? ''
-      : isKnownPreset
-      ? trimmedValue
-      : CUSTOM_OPTION;
+    allowEmptyDefault && !trimmedValue ? '' : isKnownPreset ? trimmedValue : CUSTOM_OPTION;
 
-  const testTarget =
-    trimmedValue || (allowEmptyDefault ? defaultModelId?.trim() || '' : '');
+  const testTarget = trimmedValue || (allowEmptyDefault ? defaultModelId?.trim() || '' : '');
   const canSaveCustom = Boolean(trimmedValue) && !isKnownPreset;
 
   const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -65,9 +55,7 @@ export default function ModelPickerField({
 
       <Select value={selectValue} onChange={handleSelectChange}>
         {allowEmptyDefault && (
-          <option value="">
-            Use Default ({defaultModelId || 'Workspace Setting'})
-          </option>
+          <option value="">Use Default ({defaultModelId || 'Workspace Setting'})</option>
         )}
         {models.map((m) => (
           <option key={m.model_id} value={m.model_id}>
@@ -104,11 +92,7 @@ export default function ModelPickerField({
           size="sm"
           disabled={isVerifying || !testTarget}
           onClick={() => verifyModel(testTarget)}
-          title={
-            testTarget
-              ? `Send test prompt to ${testTarget}`
-              : 'Enter a model ID to test'
-          }
+          title={testTarget ? `Send test prompt to ${testTarget}` : 'Enter a model ID to test'}
         >
           <Play size={11} />
           <span>{isVerifying ? 'Testing...' : 'Test'}</span>
@@ -134,9 +118,7 @@ export default function ModelPickerField({
       {verifyResult && (
         <div
           className={`${styles.statusLine} ${
-            verifyResult.status === 'online'
-              ? styles.statusOnline
-              : styles.statusError
+            verifyResult.status === 'online' ? styles.statusOnline : styles.statusError
           }`}
         >
           {verifyResult.status === 'online' ? (

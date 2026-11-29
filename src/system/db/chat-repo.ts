@@ -32,10 +32,7 @@ function normalizeUserId(userId?: string): string {
   return clean || 'default';
 }
 
-function buildSessionFileFilter(
-  sessionId: string,
-  userId?: string
-): Record<string, unknown> {
+function buildSessionFileFilter(sessionId: string, userId?: string): Record<string, unknown> {
   const effUser = normalizeUserId(userId);
   if (effUser === 'default') {
     return {
@@ -68,8 +65,7 @@ export class SessionFilesRepository {
       (ext === 'csv' || ext === 'json' || ext === 'txt' || ext === 'png'
         ? ext
         : 'other')) as SessionFileRecord['file_type'];
-    const encoding: 'utf8' | 'base64' =
-      params.encoding === 'base64' ? 'base64' : 'utf8';
+    const encoding: 'utf8' | 'base64' = params.encoding === 'base64' ? 'base64' : 'utf8';
     const sizeBytes = Buffer.byteLength(params.content, encoding);
 
     const filter = {
@@ -96,9 +92,7 @@ export class SessionFilesRepository {
       },
     };
 
-    await db
-      .collection('session_files')
-      .updateOne(filter, updateDoc, { upsert: true });
+    await db.collection('session_files').updateOne(filter, updateDoc, { upsert: true });
 
     const saved = await db.collection('session_files').findOne(filter);
     const { _id, ...rest } = saved as Record<string, unknown>;
@@ -139,11 +133,7 @@ export class SessionFilesRepository {
     }));
   }
 
-  static async deleteFile(
-    sessionId: string,
-    filename: string,
-    userId?: string
-  ): Promise<boolean> {
+  static async deleteFile(sessionId: string, filename: string, userId?: string): Promise<boolean> {
     const db = await getDb();
     const cleanFilename = path.basename(filename).trim();
     const res = await db.collection('session_files').deleteOne({
@@ -153,15 +143,10 @@ export class SessionFilesRepository {
     return res.deletedCount > 0;
   }
 
-  static async deleteSessionFiles(
-    sessionId: string,
-    userId?: string
-  ): Promise<number> {
+  static async deleteSessionFiles(sessionId: string, userId?: string): Promise<number> {
     const db = await getDb();
     const filter =
-      userId !== undefined
-        ? buildSessionFileFilter(sessionId, userId)
-        : { session_id: sessionId };
+      userId !== undefined ? buildSessionFileFilter(sessionId, userId) : { session_id: sessionId };
     const res = await db.collection('session_files').deleteMany(filter);
     return res.deletedCount;
   }
@@ -247,30 +232,18 @@ export class ChatSessionRepository {
     return ChatSessionRepository.createSession(title, sessionId, userId, metadata);
   }
 
-  static async updateSession(
-    sessionId: string,
-    patch: Record<string, any>
-  ): Promise<void> {
+  static async updateSession(sessionId: string, patch: Record<string, any>): Promise<void> {
     const db = await getDb();
     await db
       .collection('sessions')
-      .updateOne(
-        { id: sessionId },
-        { $set: { ...patch, updated_at: utcNowIso() } }
-      );
+      .updateOne({ id: sessionId }, { $set: { ...patch, updated_at: utcNowIso() } });
   }
 
-  static async updateSessionTitle(
-    sessionId: string,
-    title: string
-  ): Promise<void> {
+  static async updateSessionTitle(sessionId: string, title: string): Promise<void> {
     const db = await getDb();
     await db
       .collection('sessions')
-      .updateOne(
-        { id: sessionId },
-        { $set: { title, updated_at: utcNowIso() } }
-      );
+      .updateOne({ id: sessionId }, { $set: { title, updated_at: utcNowIso() } });
   }
 
   static async addMemoryItem(sessionId: string, fact: string): Promise<string[]> {
@@ -289,23 +262,15 @@ export class ChatSessionRepository {
     return updated?.memory || [];
   }
 
-  static async removeMemoryItem(
-    sessionId: string,
-    keyword: string
-  ): Promise<string[]> {
+  static async removeMemoryItem(sessionId: string, keyword: string): Promise<string[]> {
     const session = await ChatSessionRepository.getSession(sessionId);
     if (!session) return [];
     const kw = keyword.trim().toLowerCase();
-    const newMem = (session.memory || []).filter(
-      (m: string) => !m.toLowerCase().includes(kw)
-    );
+    const newMem = (session.memory || []).filter((m: string) => !m.toLowerCase().includes(kw));
     const db = await getDb();
     await db
       .collection('sessions')
-      .updateOne(
-        { id: sessionId },
-        { $set: { memory: newMem, updated_at: utcNowIso() } }
-      );
+      .updateOne({ id: sessionId }, { $set: { memory: newMem, updated_at: utcNowIso() } });
     return newMem;
   }
 
@@ -314,24 +279,15 @@ export class ChatSessionRepository {
     await ChatSessionRepository.ensureSession(sessionId);
     await db
       .collection('sessions')
-      .updateOne(
-        { id: sessionId },
-        { $set: { todos, updated_at: utcNowIso() } }
-      );
+      .updateOne({ id: sessionId }, { $set: { todos, updated_at: utcNowIso() } });
     return todos;
   }
 
-  static async deleteSession(
-    sessionId: string,
-    userId?: string
-  ): Promise<boolean> {
+  static async deleteSession(sessionId: string, userId?: string): Promise<boolean> {
     const existing = await ChatSessionRepository.getSession(sessionId);
-    const ownerId =
-      String(existing?.user_id || userId || 'default').trim() || 'default';
+    const ownerId = String(existing?.user_id || userId || 'default').trim() || 'default';
     await cleanupSessionSandbox(sessionId, ownerId).catch(() => {});
-    await SessionFilesRepository.deleteSessionFiles(sessionId, ownerId).catch(
-      () => {}
-    );
+    await SessionFilesRepository.deleteSessionFiles(sessionId, ownerId).catch(() => {});
     const db = await getDb();
     const res = await db.collection('sessions').deleteOne({ id: sessionId });
     await db.collection('messages').deleteMany({ session_id: sessionId });
@@ -401,10 +357,7 @@ export class ChatSessionRepository {
   ): Promise<{ removed: number; remaining: number }> {
     const db = await getDb();
     const col = db.collection('messages');
-    const docs = await col
-      .find({ session_id: sessionId })
-      .sort({ created_at: 1 })
-      .toArray();
+    const docs = await col.find({ session_id: sessionId }).sort({ created_at: 1 }).toArray();
 
     if (docs.length <= keepRecentCount) {
       return { removed: 0, remaining: docs.length };
@@ -493,10 +446,7 @@ export class UserMemoryRepository {
     return record;
   }
 
-  static async listMemories(
-    userId: string,
-    limit = 25
-  ): Promise<UserMemoryRecord[]> {
+  static async listMemories(userId: string, limit = 25): Promise<UserMemoryRecord[]> {
     const db = await getDb();
     const cleanUser = normalizeUserId(userId);
     const docs = await db
@@ -524,8 +474,7 @@ export class UserMemoryRepository {
     const terms = q.split(/\s+/).filter(Boolean);
     const scored = all
       .map((item) => {
-        const hay =
-          `${item.content} ${item.category} ${(item.tags || []).join(' ')}`.toLowerCase();
+        const hay = `${item.content} ${item.category} ${(item.tags || []).join(' ')}`.toLowerCase();
         let score = hay.includes(q) ? 5 : 0;
         for (const t of terms) {
           if (hay.includes(t)) score += 1;
@@ -538,10 +487,7 @@ export class UserMemoryRepository {
     return scored.slice(0, limit).map((s) => s.item);
   }
 
-  static async deleteMemory(
-    idOrKeyword: string,
-    userId: string
-  ): Promise<number> {
+  static async deleteMemory(idOrKeyword: string, userId: string): Promise<number> {
     const db = await getDb();
     const cleanUser = normalizeUserId(userId);
     const target = idOrKeyword.trim();

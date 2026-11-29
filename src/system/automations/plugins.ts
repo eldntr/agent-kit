@@ -71,21 +71,17 @@ export function resolveAutomationPlugins(
     typeof body.webhook_url === 'string'
       ? body.webhook_url.trim()
       : typeof body.callback_url === 'string'
-      ? body.callback_url.trim()
-      : '';
+        ? body.callback_url.trim()
+        : '';
   if (webhookUrl) {
     active.add(`webhook:${webhookUrl}`);
   }
 
   const dispatchService =
-    typeof body.dispatch_service === 'string'
-      ? body.dispatch_service.trim()
-      : '';
+    typeof body.dispatch_service === 'string' ? body.dispatch_service.trim() : '';
   if (dispatchService) {
     active.add(
-      dispatchService.startsWith('webhook:')
-        ? dispatchService
-        : `webhook:${dispatchService}`
+      dispatchService.startsWith('webhook:') ? dispatchService : `webhook:${dispatchService}`
     );
   }
 
@@ -117,9 +113,7 @@ async function dispatchGenericWebhook(
   }
 
   const structuredPayload =
-    ctx.parsedResult &&
-    typeof ctx.parsedResult === 'object' &&
-    !Array.isArray(ctx.parsedResult)
+    ctx.parsedResult && typeof ctx.parsedResult === 'object' && !Array.isArray(ctx.parsedResult)
       ? ctx.parsedResult
       : {};
 

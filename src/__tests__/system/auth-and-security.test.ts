@@ -1,10 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  SESSION_COOKIE_NAME,
-  signSessionToken,
-  verifySessionToken,
-} from '../../system/auth';
+import { SESSION_COOKIE_NAME, signSessionToken, verifySessionToken } from '../../system/auth';
 import { generateRawApiKey, hashApiKey } from '../../system/db/auth-repo';
 
 describe('auth signing and API key security', () => {
@@ -30,10 +26,7 @@ describe('auth signing and API key security', () => {
 
     // Tampered payload rejected
     const [payloadB64, sig] = token.split('.');
-    assert.equal(
-      verifySessionToken(`${payloadB64}x.${sig}`, secret, nowMs + 10_000),
-      null
-    );
+    assert.equal(verifySessionToken(`${payloadB64}x.${sig}`, secret, nowMs + 10_000), null);
 
     // Expired token rejected
     assert.equal(verifySessionToken(token, secret, nowMs + 3600 * 1000), null);

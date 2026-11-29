@@ -22,14 +22,9 @@ export async function prepareTurnAttachments(params: {
     const name = (att.name || 'attachment').trim();
     const mime = (att.mime_type || '').toLowerCase();
 
-    if (
-      typeof att.data_url === 'string' &&
-      att.data_url.startsWith('data:image/')
-    ) {
+    if (typeof att.data_url === 'string' && att.data_url.startsWith('data:image/')) {
       imageDataUrls.push(att.data_url);
-      fileNotes.push(
-        `- Image attachment: "${name}" (attached directly in user message)`
-      );
+      fileNotes.push(`- Image attachment: "${name}" (attached directly in user message)`);
       continue;
     }
 
@@ -43,13 +38,9 @@ export async function prepareTurnAttachments(params: {
           content,
           summary: `User uploaded attachment (${mime || 'text'})`,
         }).catch(() => {});
-        await syncFileToSandbox(
-          params.sessionId,
-          name,
-          content,
-          params.userId,
-          'data'
-        ).catch(() => {});
+        await syncFileToSandbox(params.sessionId, name, content, params.userId, 'data').catch(
+          () => {}
+        );
       }
       const preview = content.slice(0, 3500);
       const truncatedNote =
@@ -65,8 +56,6 @@ export async function prepareTurnAttachments(params: {
   return {
     imageDataUrls,
     attachmentContextNote:
-      fileNotes.length > 0
-        ? `[USER ATTACHMENTS]\n${fileNotes.join('\n\n')}`
-        : '',
+      fileNotes.length > 0 ? `[USER ATTACHMENTS]\n${fileNotes.join('\n\n')}` : '',
   };
 }

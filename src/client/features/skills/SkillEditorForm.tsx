@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Button, uiStyles } from '../../ui';
 import type { SkillFormValues } from '../../../shared';
 import styles from './skills.module.css';
@@ -82,9 +82,7 @@ export default function SkillEditorForm({
       </div>
 
       <div>
-        <label className={uiStyles.fieldLabel}>
-          Auto-Trigger Keywords (comma-separated)
-        </label>
+        <label className={uiStyles.fieldLabel}>Auto-Trigger Keywords (comma-separated)</label>
         <input
           type="text"
           placeholder="scalp, momentum, 15m, breakout"
@@ -95,9 +93,7 @@ export default function SkillEditorForm({
       </div>
 
       <div>
-        <label className={uiStyles.fieldLabel}>
-          SOP Workflow Instructions (Markdown) *
-        </label>
+        <label className={uiStyles.fieldLabel}>SOP Workflow Instructions (Markdown) *</label>
         <textarea
           rows={10}
           required
@@ -122,11 +118,7 @@ export default function SkillEditorForm({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isSubmitting}>
-            {isSubmitting
-              ? 'Saving...'
-              : isEditing
-              ? 'Save Changes'
-              : 'Save Skill'}
+            {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Save Skill'}
           </Button>
         </div>
       </div>

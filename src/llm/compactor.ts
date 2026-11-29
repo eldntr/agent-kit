@@ -28,9 +28,7 @@ export function estimateMessagesTokens(
   return total;
 }
 
-function deterministicSummaryFallback(
-  older: ReadonlyArray<CompactableMessage>
-): string {
+function deterministicSummaryFallback(older: ReadonlyArray<CompactableMessage>): string {
   return older
     .map((m) => {
       const compact = m.content.replace(/\s+/g, ' ').trim().slice(0, 240);
@@ -60,10 +58,7 @@ export async function compactConversationHistory(params: {
   const tokensBefore = estimateMessagesTokens(params.history);
   const triggerThreshold = Math.floor(params.maxContextTokens * 0.75);
 
-  if (
-    tokensBefore <= triggerThreshold ||
-    params.history.length <= params.keepRecentMessages
-  ) {
+  if (tokensBefore <= triggerThreshold || params.history.length <= params.keepRecentMessages) {
     return {
       compacted: false,
       history: [...params.history],

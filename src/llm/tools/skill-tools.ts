@@ -18,7 +18,9 @@ export function buildSkillTools(ctx: ToolContext): AgentToolDefinition[] {
         required: ['skill_name'],
       },
       execute: async ({ skill_name }) => {
-        const clean = String(skill_name || '').trim().toLowerCase();
+        const clean = String(skill_name || '')
+          .trim()
+          .toLowerCase();
         const skill = await SkillsRepository.getSkill(clean, ctx.userId);
         if (skill) {
           return JSON.stringify({

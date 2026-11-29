@@ -21,11 +21,7 @@ export class MCPServerRepository {
           ],
         }
       : {};
-    const docs = await db
-      .collection('mcp_servers')
-      .find(query)
-      .sort({ created_at: -1 })
-      .toArray();
+    const docs = await db.collection('mcp_servers').find(query).sort({ created_at: -1 }).toArray();
     return docs.map(({ _id, ...rest }) => ({
       ...rest,
       id: rest.id || String(_id),
@@ -112,11 +108,7 @@ export class ModelRepository {
       .collection('models')
       .find({
         is_active: { $ne: false },
-        $or: [
-          { is_system: true },
-          { user_id: userId },
-          { user_id: 'default' },
-        ],
+        $or: [{ is_system: true }, { user_id: userId }, { user_id: 'default' }],
       })
       .sort({ is_default: -1, is_system: -1, created_at: 1 })
       .toArray();
@@ -124,16 +116,9 @@ export class ModelRepository {
     return docs.map((doc) => normalizeModelRecord(doc as Record<string, unknown>));
   }
 
-  static async saveModel(
-    data: SaveModelInput,
-    userId = 'default'
-  ): Promise<ModelRecord> {
+  static async saveModel(data: SaveModelInput, userId = 'default'): Promise<ModelRecord> {
     const modelId = typeof data.model_id === 'string' ? data.model_id.trim() : '';
-    if (
-      !modelId ||
-      modelId.length > appConfig.llm.maxModelIdLength ||
-      /\s/.test(modelId)
-    ) {
+    if (!modelId || modelId.length > appConfig.llm.maxModelIdLength || /\s/.test(modelId)) {
       throw new Error(
         `Model ID must be a non-empty string up to ${appConfig.llm.maxModelIdLength} characters without whitespace.`
       );
@@ -142,12 +127,8 @@ export class ModelRepository {
     const effUser = (userId || 'default').trim() || 'default';
     const provider: SeedModelProvider = 'openrouter';
 
-    const label =
-      typeof data.label === 'string' && data.label.trim()
-        ? data.label.trim()
-        : modelId;
-    const description =
-      typeof data.description === 'string' ? data.description.trim() : '';
+    const label = typeof data.label === 'string' && data.label.trim() ? data.label.trim() : modelId;
+    const description = typeof data.description === 'string' ? data.description.trim() : '';
     const now = utcNowIso();
 
     const db = await getDb();
@@ -186,10 +167,7 @@ export class ModelRepository {
     return normalizeModelRecord(saved as Record<string, unknown>);
   }
 
-  static async deleteModel(
-    idOrModelId: string,
-    userId = 'default'
-  ): Promise<boolean> {
+  static async deleteModel(idOrModelId: string, userId = 'default'): Promise<boolean> {
     const target = idOrModelId.trim();
     if (!target) return false;
     const effUser = (userId || 'default').trim() || 'default';
@@ -223,11 +201,7 @@ export class SkillsRepository {
     const db = await getDb();
     const filter = userId
       ? {
-          $or: [
-            { is_system: true },
-            { is_public: true },
-            { user_id: userId },
-          ],
+          $or: [{ is_system: true }, { is_public: true }, { user_id: userId }],
         }
       : { $or: [{ is_system: true }, { is_public: true }] };
 
@@ -256,10 +230,7 @@ export class SkillsRepository {
     });
   }
 
-  static async getSkill(
-    nameOrId: string,
-    userId?: string
-  ): Promise<SkillRecord | null> {
+  static async getSkill(nameOrId: string, userId?: string): Promise<SkillRecord | null> {
     const db = await getDb();
     if (userId) {
       const own = await db.collection('skills').findOne({
@@ -280,10 +251,7 @@ export class SkillsRepository {
     return { ...rest, id: rest.id || String(_id) } as SkillRecord;
   }
 
-  static async createSkill(
-    data: Partial<SkillRecord>,
-    userId = 'default'
-  ): Promise<SkillRecord> {
+  static async createSkill(data: Partial<SkillRecord>, userId = 'default'): Promise<SkillRecord> {
     const db = await getDb();
     const now = utcNowIso();
     const effUser = (data.user_id || userId || 'default').trim() || 'default';
@@ -310,11 +278,13 @@ export class SkillsRepository {
       updated_at: now,
     };
 
-    await db.collection('skills').updateOne(
-      { name: cleanName, user_id: effUser, is_system: false },
-      { $set: record },
-      { upsert: true }
-    );
+    await db
+      .collection('skills')
+      .updateOne(
+        { name: cleanName, user_id: effUser, is_system: false },
+        { $set: record },
+        { upsert: true }
+      );
     return record;
   }
 
@@ -334,8 +304,7 @@ export class SkillsRepository {
     const updates: Record<string, any> = { updated_at: utcNowIso() };
     if (data.title !== undefined) updates.title = String(data.title).trim();
     if (data.category !== undefined) updates.category = data.category;
-    if (data.description !== undefined)
-      updates.description = String(data.description).trim();
+    if (data.description !== undefined) updates.description = String(data.description).trim();
     if (data.triggers !== undefined) {
       updates.triggers = Array.isArray(data.triggers)
         ? data.triggers.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
@@ -426,8 +395,12 @@ let cacheTimestamp = 0;
 
 function normalizeServiceRecord(doc: Record<string, unknown>): ServiceRecord {
   const { _id, ...rest } = doc;
-  const name = String(rest.name || '').trim().toLowerCase();
-  const url = String(rest.url || '').trim().replace(/\/+$/, '');
+  const name = String(rest.name || '')
+    .trim()
+    .toLowerCase();
+  const url = String(rest.url || '')
+    .trim()
+    .replace(/\/+$/, '');
   const timeoutMs =
     typeof rest.timeout_ms === 'number' &&
     Number.isFinite(rest.timeout_ms) &&
@@ -463,9 +436,7 @@ function seedToRecord(seed: NormalizedServiceSeed): ServiceRecord {
     label: seed.label,
     url: seed.url,
     timeout_ms: seed.timeout_ms,
-    ...(seed.default_limit !== undefined
-      ? { default_limit: seed.default_limit }
-      : {}),
+    ...(seed.default_limit !== undefined ? { default_limit: seed.default_limit } : {}),
     description: seed.description,
     is_system: seed.is_system,
     is_active: seed.is_active,

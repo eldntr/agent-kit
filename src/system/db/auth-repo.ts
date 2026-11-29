@@ -72,17 +72,13 @@ export class UserRepository {
       .replace(/[^a-z0-9_]/g, '');
 
     if (!cleanUsername || cleanUsername.length < 3) {
-      throw new Error(
-        'Username must be at least 3 characters (letters, numbers, underscores)'
-      );
+      throw new Error('Username must be at least 3 characters (letters, numbers, underscores)');
     }
     if (!params.password || params.password.length < 4) {
       throw new Error('Password must be at least 4 characters');
     }
 
-    const existing = await db
-      .collection('users')
-      .findOne({ username: cleanUsername });
+    const existing = await db.collection('users').findOne({ username: cleanUsername });
     if (existing) {
       throw new Error(`Username '@${cleanUsername}' is already registered`);
     }
@@ -110,10 +106,7 @@ export class UserRepository {
     return safeUser as UserRecord;
   }
 
-  static async login(params: {
-    username: string;
-    password: string;
-  }): Promise<UserRecord> {
+  static async login(params: { username: string; password: string }): Promise<UserRecord> {
     const db = await getDb();
     const cleanUsername = String(params.username || '')
       .trim()
@@ -144,7 +137,9 @@ export class UserRepository {
 
   static async getUser(usernameOrId: string): Promise<UserRecord | null> {
     const db = await getDb();
-    const clean = String(usernameOrId || '').trim().toLowerCase();
+    const clean = String(usernameOrId || '')
+      .trim()
+      .toLowerCase();
     if (!clean) return null;
 
     const user = await db.collection('users').findOne({
@@ -207,10 +202,7 @@ export class ApiKeysRepository {
       name: cleanName,
       prefix,
       key_hash: keyHash,
-      scopes:
-        Array.isArray(params.scopes) && params.scopes.length > 0
-          ? params.scopes
-          : ['*'],
+      scopes: Array.isArray(params.scopes) && params.scopes.length > 0 ? params.scopes : ['*'],
       created_at: now,
       last_used_at: null,
       revoked_at: null,
@@ -268,10 +260,12 @@ export class ApiKeysRepository {
   static async revokeKey(keyId: string, userId: string): Promise<boolean> {
     const db = await getDb();
     const cleanUser = (userId || 'default').trim() || 'default';
-    const res = await db.collection('api_keys').updateOne(
-      { id: keyId.trim(), user_id: cleanUser, revoked_at: null },
-      { $set: { revoked_at: utcNowIso() } }
-    );
+    const res = await db
+      .collection('api_keys')
+      .updateOne(
+        { id: keyId.trim(), user_id: cleanUser, revoked_at: null },
+        { $set: { revoked_at: utcNowIso() } }
+      );
     return res.modifiedCount > 0;
   }
 }

@@ -58,8 +58,7 @@ describe('cron matcher & generic pluggable automations', () => {
   });
 
   it('extracts structured JSON and resolves plugins strictly without domain hardcoding', () => {
-    const fenced =
-      'Analysis complete.\n```json\n{"decision":"APPROVE","confidence_score":88}\n```';
+    const fenced = 'Analysis complete.\n```json\n{"decision":"APPROVE","confidence_score":88}\n```';
     assert.deepEqual(extractStructuredJson(fenced), {
       decision: 'APPROVE',
       confidence_score: 88,
@@ -84,12 +83,15 @@ describe('cron matcher & generic pluggable automations', () => {
       webhook_url: 'https://override.example.com/cb',
       dispatch_service: 'audit_log',
     });
-    assert.deepEqual([...resolved], [
-      'webhook:notify_service',
-      'webhook:https://example.com/hook',
-      'webhook:https://override.example.com/cb',
-      'webhook:audit_log',
-    ]);
+    assert.deepEqual(
+      [...resolved],
+      [
+        'webhook:notify_service',
+        'webhook:https://example.com/hook',
+        'webhook:https://override.example.com/cb',
+        'webhook:audit_log',
+      ]
+    );
   });
 
   it('dispatches generic webhooks, invokes registered plugins, and honors skip_dispatch', async () => {

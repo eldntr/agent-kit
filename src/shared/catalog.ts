@@ -69,12 +69,7 @@ export interface SkillsListResponse {
 
 export type McpTransport = 'sse' | 'streamable_http' | 'http';
 
-export type McpCategory =
-  | 'trading'
-  | 'developer'
-  | 'database'
-  | 'research'
-  | 'general';
+export type McpCategory = 'trading' | 'developer' | 'database' | 'research' | 'general';
 
 export interface McpServerBase {
   id?: string;

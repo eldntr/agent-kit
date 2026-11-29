@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { appConfig } from '@/system/config/env';
 import { createOpenAIClient } from '@/llm/client';
 
@@ -16,8 +16,7 @@ export async function POST(req: NextRequest) {
   const startTime = Date.now();
   try {
     const body = (await req.json().catch(() => ({}))) as VerifyModelBody;
-    const cleanModel =
-      typeof body?.model === 'string' ? body.model.trim() : '';
+    const cleanModel = typeof body?.model === 'string' ? body.model.trim() : '';
 
     if (
       !cleanModel ||
@@ -64,12 +63,11 @@ export async function POST(req: NextRequest) {
       const rawContent =
         typeof msg?.content === 'string' && msg.content.trim()
           ? msg.content
-          : typeof msg?.reasoning_content === 'string' &&
-            msg.reasoning_content.trim()
-          ? msg.reasoning_content
-          : typeof msg?.reasoning === 'string'
-          ? msg.reasoning
-          : '';
+          : typeof msg?.reasoning_content === 'string' && msg.reasoning_content.trim()
+            ? msg.reasoning_content
+            : typeof msg?.reasoning === 'string'
+              ? msg.reasoning
+              : '';
       const replyPreview = rawContent.trim().slice(0, 80);
 
       return NextResponse.json({

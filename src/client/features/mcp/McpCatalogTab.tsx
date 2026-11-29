@@ -78,14 +78,10 @@ export default function McpCatalogTab({
               >
                 <div>
                   <div className={styles.cardHeader}>
-                    <span className={styles.cardTitle}>
-                      {item.label || item.name}
-                    </span>
+                    <span className={styles.cardTitle}>{item.label || item.name}</span>
                     <Badge mono>{(item.category || 'general').toUpperCase()}</Badge>
                   </div>
-                  <p className={styles.cardDesc}>
-                    {item.description || 'MCP connector endpoint'}
-                  </p>
+                  <p className={styles.cardDesc}>{item.description || 'MCP connector endpoint'}</p>
                   {item.tools_preview && item.tools_preview.length > 0 && (
                     <div className={styles.toolsPreview}>
                       {item.tools_preview.map((tp) => (

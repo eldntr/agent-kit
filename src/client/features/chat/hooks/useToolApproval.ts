@@ -12,9 +12,7 @@ export function useToolApproval(approvalId: string) {
       try {
         await chatApi.resolveToolApproval(approvalId, approved);
       } catch (err) {
-        setErrorMsg(
-          err instanceof Error ? err.message : 'Failed to submit approval decision'
-        );
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to submit approval decision');
         setSubmitting(false);
       }
     },

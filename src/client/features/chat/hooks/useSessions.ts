@@ -85,10 +85,7 @@ function sessionsReducer(state: SessionsState, action: SessionsAction): Sessions
 
     case 'ADD_CREATED_SESSION':
       return {
-        sessions: [
-          action.session,
-          ...state.sessions.filter((s) => s.id !== action.session.id),
-        ],
+        sessions: [action.session, ...state.sessions.filter((s) => s.id !== action.session.id)],
         activeSessionId: action.session.id,
       };
 
@@ -96,7 +93,7 @@ function sessionsReducer(state: SessionsState, action: SessionsAction): Sessions
       const remaining = state.sessions.filter((s) => s.id !== action.sessionId);
       const nextActiveId =
         state.activeSessionId === action.sessionId
-          ? remaining[0]?.id ?? null
+          ? (remaining[0]?.id ?? null)
           : state.activeSessionId;
       return {
         sessions: remaining,
@@ -137,10 +134,7 @@ function sessionsReducer(state: SessionsState, action: SessionsAction): Sessions
 
 export function useSessions(activeUserId = 'default') {
   const { storagePrefix } = useAppBranding();
-  const activeSessionStorageKey = buildStorageKey(
-    storagePrefix,
-    'active_session_id'
-  );
+  const activeSessionStorageKey = buildStorageKey(storagePrefix, 'active_session_id');
 
   const [state, dispatch] = useReducer(sessionsReducer, {
     sessions: [],
@@ -178,28 +172,23 @@ export function useSessions(activeUserId = 'default') {
     }
   }, [activeSessionStorageKey, state.activeSessionId]);
 
-  const loadSessionMessages = useCallback(
-    async (sessionId: string, signal?: AbortSignal) => {
-      if (!sessionId) return;
-      try {
-        const data = await chatApi.getSessionDetails(sessionId, signal);
-        const mappedMessages = mapBackendMessages(
-          (data.messages || []) as BackendRawMessage[]
-        );
-        dispatch({
-          type: 'SET_SESSION_DETAILS',
-          sessionId,
-          session: data.session,
-          messages: mappedMessages,
-        });
-      } catch (err) {
-        if ((err as Error)?.name !== 'AbortError') {
-          console.warn('Failed to load session history from backend:', err);
-        }
+  const loadSessionMessages = useCallback(async (sessionId: string, signal?: AbortSignal) => {
+    if (!sessionId) return;
+    try {
+      const data = await chatApi.getSessionDetails(sessionId, signal);
+      const mappedMessages = mapBackendMessages((data.messages || []) as BackendRawMessage[]);
+      dispatch({
+        type: 'SET_SESSION_DETAILS',
+        sessionId,
+        session: data.session,
+        messages: mappedMessages,
+      });
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        console.warn('Failed to load session history from backend:', err);
       }
-    },
-    []
-  );
+    }
+  }, []);
 
   const fetchDbSessions = useCallback(
     async (signal?: AbortSignal) => {
@@ -225,9 +214,7 @@ export function useSessions(activeUserId = 'default') {
         const hasCurrent = Boolean(
           currentActiveId && dbSessions.some((s) => s.id === currentActiveId)
         );
-        const preferredActiveId = hasCurrent
-          ? currentActiveId
-          : dbSessions[0]?.id ?? null;
+        const preferredActiveId = hasCurrent ? currentActiveId : (dbSessions[0]?.id ?? null);
 
         dispatch({
           type: 'MERGE_DB_SESSIONS',
@@ -252,9 +239,7 @@ export function useSessions(activeUserId = 'default') {
       const rawTitle = typeof initialTitle === 'string' ? initialTitle : 'New chat';
       const cleanTitle = rawTitle.slice(0, 40).trim() || 'New chat';
       const cleanModel =
-        typeof initialModel === 'string' && initialModel.trim()
-          ? initialModel.trim()
-          : undefined;
+        typeof initialModel === 'string' && initialModel.trim() ? initialModel.trim() : undefined;
       let sessionRecord: ChatSession;
 
       try {
@@ -321,29 +306,22 @@ export function useSessions(activeUserId = 'default') {
     []
   );
 
-  const handleUpdateSessionModel = useCallback(
-    async (sessionId: string, model: string) => {
-      const cleanModel = model.trim();
-      if (!sessionId || !cleanModel) return;
-      dispatch({ type: 'UPDATE_SESSION_MODEL', sessionId, model: cleanModel });
-      try {
-        await chatApi.updateSession(sessionId, { model: cleanModel });
-      } catch (err) {
-        console.warn('Failed to persist session model:', err);
-      }
-    },
-    []
-  );
+  const handleUpdateSessionModel = useCallback(async (sessionId: string, model: string) => {
+    const cleanModel = model.trim();
+    if (!sessionId || !cleanModel) return;
+    dispatch({ type: 'UPDATE_SESSION_MODEL', sessionId, model: cleanModel });
+    try {
+      await chatApi.updateSession(sessionId, { model: cleanModel });
+    } catch (err) {
+      console.warn('Failed to persist session model:', err);
+    }
+  }, []);
 
-  const transformSessions = useCallback(
-    (transform: (prev: ChatSession[]) => ChatSession[]) => {
-      dispatch({ type: 'APPLY_SESSIONS_TRANSFORM', transform });
-    },
-    []
-  );
+  const transformSessions = useCallback((transform: (prev: ChatSession[]) => ChatSession[]) => {
+    dispatch({ type: 'APPLY_SESSIONS_TRANSFORM', transform });
+  }, []);
 
-  const activeSession =
-    state.sessions.find((s) => s.id === state.activeSessionId) || null;
+  const activeSession = state.sessions.find((s) => s.id === state.activeSessionId) || null;
   const messages = activeSession?.messages || [];
 
   return {

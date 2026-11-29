@@ -1,5 +1,5 @@
 import './globals.css';
-import React from 'react';
+import type React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { AppBrandingProvider } from '../client/context/AppBrandingContext';
 import { getAppBranding } from '../system/config/app-manifest';
@@ -22,11 +22,7 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   const branding = getAppBranding();
 
   return (
@@ -40,9 +36,7 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <AppBrandingProvider branding={branding}>
-          {children}
-        </AppBrandingProvider>
+        <AppBrandingProvider branding={branding}>{children}</AppBrandingProvider>
       </body>
     </html>
   );

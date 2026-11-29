@@ -34,9 +34,7 @@ function normalizeAutomationDoc(doc: Record<string, any>): AutomationRecord {
     id: rest.id || String(_id),
     allowed_tools: Array.isArray(rest.allowed_tools) ? rest.allowed_tools : [],
     active_skills: Array.isArray(rest.active_skills) ? rest.active_skills : [],
-    fallback_models: Array.isArray(rest.fallback_models)
-      ? rest.fallback_models
-      : undefined,
+    fallback_models: Array.isArray(rest.fallback_models) ? rest.fallback_models : undefined,
     require_approval: rest.require_approval === true,
     schedule_cron:
       typeof rest.schedule_cron === 'string' && rest.schedule_cron.trim()
@@ -79,10 +77,7 @@ export class AutomationRepository {
       .filter((item) => Boolean(item.schedule_cron));
   }
 
-  static async getAutomation(
-    idOrSlug: string,
-    userId?: string
-  ): Promise<AutomationRecord | null> {
+  static async getAutomation(idOrSlug: string, userId?: string): Promise<AutomationRecord | null> {
     const db = await getDb();
     const query: Record<string, any> = {
       $or: [{ id: idOrSlug }, { slug: idOrSlug }],
@@ -104,7 +99,11 @@ export class AutomationRepository {
     const now = utcNowIso();
     const cleanName = String(data.name || 'New Automation').trim();
     const cleanSlug = String(
-      data.slug || cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      data.slug ||
+        cleanName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)/g, '')
     )
       .trim()
       .toLowerCase();
@@ -173,26 +172,19 @@ export class AutomationRepository {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
-    if (data.description !== undefined)
-      updateFields.description = String(data.description).trim();
-    if (data.system_prompt !== undefined)
-      updateFields.system_prompt = data.system_prompt;
-    if (data.custom_rules !== undefined)
-      updateFields.custom_rules = data.custom_rules;
-    if (Array.isArray(data.allowed_tools))
-      updateFields.allowed_tools = data.allowed_tools;
-    if (Array.isArray(data.active_skills))
-      updateFields.active_skills = data.active_skills;
+    if (data.description !== undefined) updateFields.description = String(data.description).trim();
+    if (data.system_prompt !== undefined) updateFields.system_prompt = data.system_prompt;
+    if (data.custom_rules !== undefined) updateFields.custom_rules = data.custom_rules;
+    if (Array.isArray(data.allowed_tools)) updateFields.allowed_tools = data.allowed_tools;
+    if (Array.isArray(data.active_skills)) updateFields.active_skills = data.active_skills;
     if (data.model !== undefined) updateFields.model = data.model;
     if (Array.isArray(data.fallback_models)) {
       updateFields.fallback_models = data.fallback_models
         .map((item) => String(item).trim())
         .filter(Boolean);
     }
-    if (typeof data.temperature === 'number')
-      updateFields.temperature = data.temperature;
-    if (data.output_mode !== undefined)
-      updateFields.output_mode = data.output_mode;
+    if (typeof data.temperature === 'number') updateFields.temperature = data.temperature;
+    if (data.output_mode !== undefined) updateFields.output_mode = data.output_mode;
     if (typeof data.require_approval === 'boolean')
       updateFields.require_approval = data.require_approval;
     if (data.schedule_cron !== undefined)
@@ -200,12 +192,9 @@ export class AutomationRepository {
     if (data.schedule_prompt !== undefined)
       updateFields.schedule_prompt = String(data.schedule_prompt || '').trim();
     if (Array.isArray(data.plugins)) {
-      updateFields.plugins = data.plugins
-        .map((item) => String(item).trim())
-        .filter(Boolean);
+      updateFields.plugins = data.plugins.map((item) => String(item).trim()).filter(Boolean);
     }
-    if (data.is_active !== undefined)
-      updateFields.is_active = Boolean(data.is_active);
+    if (data.is_active !== undefined) updateFields.is_active = Boolean(data.is_active);
 
     await db.collection('automations').updateOne(
       {
@@ -220,10 +209,7 @@ export class AutomationRepository {
     return this.getAutomation(id, userId);
   }
 
-  static async deleteAutomation(
-    id: string,
-    userId = 'default'
-  ): Promise<boolean> {
+  static async deleteAutomation(id: string, userId = 'default'): Promise<boolean> {
     const db = await getDb();
     const res = await db.collection('automations').deleteOne({
       $and: [
@@ -267,10 +253,7 @@ export interface AutomationRunRecord {
   created_at: string;
 }
 
-export type CreateAutomationRunInput = Omit<
-  AutomationRunRecord,
-  'id' | 'created_at'
->;
+export type CreateAutomationRunInput = Omit<AutomationRunRecord, 'id' | 'created_at'>;
 
 function previewRunText(value: string | undefined, maxLen: number): string {
   const clean = (value || '').trim();
@@ -282,9 +265,7 @@ function previewRunText(value: string | undefined, maxLen: number): string {
  * Persists and queries automation execution audit records per user.
  */
 export class AutomationRunsRepository {
-  static async recordRun(
-    input: CreateAutomationRunInput
-  ): Promise<AutomationRunRecord> {
+  static async recordRun(input: CreateAutomationRunInput): Promise<AutomationRunRecord> {
     const db = await getDb();
     const record: AutomationRunRecord = {
       id: `run_${crypto.randomUUID().slice(0, 12)}`,
@@ -323,10 +304,7 @@ export class AutomationRunsRepository {
       .find(
         {
           user_id: effectiveUserId,
-          $or: [
-            { automation_id: automationIdOrSlug },
-            { automation_slug: automationIdOrSlug },
-          ],
+          $or: [{ automation_id: automationIdOrSlug }, { automation_slug: automationIdOrSlug }],
         },
         { projection: { _id: 0 } }
       )

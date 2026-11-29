@@ -66,16 +66,8 @@ export interface NormalizedServiceSeed {
   is_active: boolean;
 }
 
-const VALID_TRANSPORTS = new Set<SeedMcpTransport>([
-  'sse',
-  'streamable_http',
-  'http',
-]);
-const VALID_OUTPUT_MODES = new Set<SeedAutomationOutputMode>([
-  'json',
-  'text',
-  'full',
-]);
+const VALID_TRANSPORTS = new Set<SeedMcpTransport>(['sse', 'streamable_http', 'http']);
+const VALID_OUTPUT_MODES = new Set<SeedAutomationOutputMode>(['json', 'text', 'full']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -110,10 +102,7 @@ function normalizeHeaders(value: unknown): Record<string, string> | undefined {
 /**
  * Expands `${VAR}` and `${VAR:-fallback}` placeholders inside strings, arrays, and plain objects.
  */
-export function resolveEnvTemplates<T>(
-  value: T,
-  env: SeedEnv = process.env
-): T {
+export function resolveEnvTemplates<T>(value: T, env: SeedEnv = process.env): T {
   if (typeof value === 'string') {
     const resolved = value.replace(
       /\$\{([A-Z0-9_]+)(?::-([^}]*))?\}/g,
@@ -143,15 +132,10 @@ export function resolveEnvTemplates<T>(
 /**
  * Resolves the root directory containing JSON seed manifests (`seeds/` by default).
  */
-export function getSeedsDir(
-  cwd = process.cwd(),
-  env: SeedEnv = process.env
-): string {
+export function getSeedsDir(cwd = process.cwd(), env: SeedEnv = process.env): string {
   const configured = optionalTrimmedString(env.SEEDS_DIR);
   if (configured) {
-    return path.isAbsolute(configured)
-      ? path.normalize(configured)
-      : path.resolve(cwd, configured);
+    return path.isAbsolute(configured) ? path.normalize(configured) : path.resolve(cwd, configured);
   }
   return path.join(cwd, 'seeds');
 }
@@ -193,16 +177,10 @@ export function loadJsonSeedEntries(
       continue;
     }
 
-    const items = Array.isArray(parsed)
-      ? parsed
-      : isPlainObject(parsed)
-      ? [parsed]
-      : null;
+    const items = Array.isArray(parsed) ? parsed : isPlainObject(parsed) ? [parsed] : null;
 
     if (!items) {
-      console.warn(
-        `[Seed] Skipping ${filePath}: top-level JSON must be an object or array.`
-      );
+      console.warn(`[Seed] Skipping ${filePath}: top-level JSON must be an object or array.`);
       continue;
     }
 
@@ -256,8 +234,7 @@ export function loadMcpServerSeeds(
       url,
       transport,
       category: optionalTrimmedString(entry.category) ?? 'general',
-      description:
-        typeof entry.description === 'string' ? entry.description.trim() : '',
+      description: typeof entry.description === 'string' ? entry.description.trim() : '',
       ...(headers ? { headers } : {}),
       is_public: typeof entry.is_public === 'boolean' ? entry.is_public : true,
       is_system: typeof entry.is_system === 'boolean' ? entry.is_system : true,
@@ -295,29 +272,23 @@ export function loadAutomationSeeds(
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
     if (!slug) {
-      console.warn(
-        `[Seed] Skipping automation seed '${name}' with invalid slug.`
-      );
+      console.warn(`[Seed] Skipping automation seed '${name}' with invalid slug.`);
       continue;
     }
 
     const userId = optionalTrimmedString(entry.user_id) ?? 'default';
-    const id =
-      optionalTrimmedString(entry.id) ?? `auto_${slug.replace(/-/g, '_')}`;
+    const id = optionalTrimmedString(entry.id) ?? `auto_${slug.replace(/-/g, '_')}`;
     const systemPrompt = optionalTrimmedString(entry.system_prompt);
     const customRules = optionalTrimmedString(entry.custom_rules);
     const model = optionalTrimmedString(entry.model);
     const scheduleCron = optionalTrimmedString(entry.schedule_cron);
     const schedulePrompt = optionalTrimmedString(entry.schedule_prompt);
     const fallbackModels = normalizeStringArray(entry.fallback_models);
-    const plugins = Array.isArray(entry.plugins)
-      ? normalizeStringArray(entry.plugins)
-      : undefined;
+    const plugins = Array.isArray(entry.plugins) ? normalizeStringArray(entry.plugins) : undefined;
 
     const rawOutputMode = optionalTrimmedString(entry.output_mode)?.toLowerCase();
     const outputMode: SeedAutomationOutputMode =
-      rawOutputMode &&
-      VALID_OUTPUT_MODES.has(rawOutputMode as SeedAutomationOutputMode)
+      rawOutputMode && VALID_OUTPUT_MODES.has(rawOutputMode as SeedAutomationOutputMode)
         ? (rawOutputMode as SeedAutomationOutputMode)
         : 'json';
 
@@ -331,8 +302,7 @@ export function loadAutomationSeeds(
       user_id: userId,
       name,
       slug,
-      description:
-        typeof entry.description === 'string' ? entry.description.trim() : '',
+      description: typeof entry.description === 'string' ? entry.description.trim() : '',
       ...(systemPrompt ? { system_prompt: systemPrompt } : {}),
       ...(customRules ? { custom_rules: customRules } : {}),
       allowed_tools: normalizeStringArray(entry.allowed_tools),
@@ -342,9 +312,7 @@ export function loadAutomationSeeds(
       temperature,
       output_mode: outputMode,
       require_approval:
-        typeof entry.require_approval === 'boolean'
-          ? entry.require_approval
-          : false,
+        typeof entry.require_approval === 'boolean' ? entry.require_approval : false,
       ...(scheduleCron ? { schedule_cron: scheduleCron } : {}),
       ...(schedulePrompt ? { schedule_prompt: schedulePrompt } : {}),
       ...(plugins !== undefined ? { plugins } : {}),
@@ -389,10 +357,8 @@ export function loadModelSeeds(
       model_id: modelId,
       label: optionalTrimmedString(entry.label) ?? modelId,
       provider: 'openrouter',
-      description:
-        typeof entry.description === 'string' ? entry.description.trim() : '',
-      is_default:
-        typeof entry.is_default === 'boolean' ? entry.is_default : false,
+      description: typeof entry.description === 'string' ? entry.description.trim() : '',
+      is_default: typeof entry.is_default === 'boolean' ? entry.is_default : false,
       is_system: typeof entry.is_system === 'boolean' ? entry.is_system : true,
       is_active: typeof entry.is_active === 'boolean' ? entry.is_active : true,
     };
@@ -451,8 +417,7 @@ export function loadServiceSeeds(
       url,
       timeout_ms: timeoutMs,
       ...(defaultLimit !== undefined ? { default_limit: defaultLimit } : {}),
-      description:
-        typeof entry.description === 'string' ? entry.description.trim() : '',
+      description: typeof entry.description === 'string' ? entry.description.trim() : '',
       is_system: typeof entry.is_system === 'boolean' ? entry.is_system : true,
       is_active: typeof entry.is_active === 'boolean' ? entry.is_active : true,
     };

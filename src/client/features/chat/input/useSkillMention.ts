@@ -40,14 +40,10 @@ export function useSkillMention({
 
   const mentionedSkills = useMemo(() => {
     if (!input || availableSkills.length === 0) return [];
-    const matches = [...input.matchAll(/@([a-zA-Z0-9_-]+)/g)].map((m) =>
-      m[1].toLowerCase()
-    );
+    const matches = [...input.matchAll(/@([a-zA-Z0-9_-]+)/g)].map((m) => m[1].toLowerCase());
     const uniqueNames = [...new Set(matches)];
     return uniqueNames
-      .map((name) =>
-        availableSkills.find((s) => s.name.toLowerCase() === name)
-      )
+      .map((name) => availableSkills.find((s) => s.name.toLowerCase() === name))
       .filter((s): s is SkillItem => Boolean(s));
   }, [input, availableSkills]);
 
@@ -65,9 +61,7 @@ export function useSkillMention({
   }, [mentionState.isOpen, mentionState.query, availableSkills]);
 
   const safeSelectedIndex =
-    filteredSkills.length > 0 && selectedIndex < filteredSkills.length
-      ? selectedIndex
-      : 0;
+    filteredSkills.length > 0 && selectedIndex < filteredSkills.length ? selectedIndex : 0;
 
   const checkMentionTrigger = useCallback((text: string, cursorPos: number) => {
     const textBeforeCursor = text.slice(0, cursorPos);

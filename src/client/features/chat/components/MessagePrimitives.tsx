@@ -20,11 +20,7 @@ import {
 } from 'lucide-react';
 import { useAppBranding } from '../../../context/AppBrandingContext';
 import { useCopyToClipboard } from '../../../hooks/useBrowserHooks';
-import type {
-  AttachedFile,
-  ChatAttachment,
-  TodoItem,
-} from '../../../../shared';
+import type { AttachedFile, ChatAttachment, TodoItem } from '../../../../shared';
 import styles from './chat.module.css';
 
 interface UserMessageBubbleProps {
@@ -32,10 +28,7 @@ interface UserMessageBubbleProps {
   attachments?: ChatAttachment[];
 }
 
-export function UserMessageBubble({
-  content,
-  attachments,
-}: UserMessageBubbleProps) {
+export function UserMessageBubble({ content, attachments }: UserMessageBubbleProps) {
   return (
     <div className={styles.userRow}>
       <div className={styles.userBubble}>
@@ -165,9 +158,7 @@ export function FileAttachmentList({ files }: FileAttachmentListProps) {
                 <div className={styles.fileName} title={file.name}>
                   {file.name}
                 </div>
-                <div className={styles.fileSub}>
-                  Session Artifact • MongoDB &amp; Sandbox Cache
-                </div>
+                <div className={styles.fileSub}>Session Artifact • MongoDB &amp; Sandbox Cache</div>
               </div>
             </div>
 
@@ -199,10 +190,7 @@ interface MessageActionBarProps {
   onRegenerate?: () => void;
 }
 
-export function MessageActionBar({
-  content,
-  onRegenerate,
-}: MessageActionBarProps) {
+export function MessageActionBar({ content, onRegenerate }: MessageActionBarProps) {
   const { copiedKey, copy } = useCopyToClipboard(2000);
   const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
   const isCopied = copiedKey === 'message';
@@ -213,9 +201,7 @@ export function MessageActionBar({
         type="button"
         onClick={() => copy(content, 'message')}
         title="Copy response"
-        className={`${styles.actionBtn} ${
-          isCopied ? styles.actionBtnPositive : ''
-        }`.trim()}
+        className={`${styles.actionBtn} ${isCopied ? styles.actionBtnPositive : ''}`.trim()}
       >
         {isCopied ? <Check size={14} /> : <Copy size={14} />}
         {isCopied && <span>Copied</span>}
@@ -225,9 +211,7 @@ export function MessageActionBar({
         type="button"
         onClick={() => setFeedback((prev) => (prev === 'up' ? null : 'up'))}
         title="Good response"
-        className={`${styles.actionBtn} ${
-          feedback === 'up' ? styles.actionBtnInfo : ''
-        }`.trim()}
+        className={`${styles.actionBtn} ${feedback === 'up' ? styles.actionBtnInfo : ''}`.trim()}
       >
         <ThumbsUp size={14} />
       </button>
@@ -262,10 +246,7 @@ interface ThinkingBoxProps {
   isLive?: boolean;
 }
 
-export function ThinkingBox({
-  content = '',
-  isLive = false,
-}: ThinkingBoxProps) {
+export function ThinkingBox({ content = '', isLive = false }: ThinkingBoxProps) {
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const isOpen = manualOpen ?? isLive;
 
@@ -280,11 +261,7 @@ export function ThinkingBox({
         className={styles.thinkingBtn}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-          {isLive ? (
-            <Sparkles size={14} className="animate-spin" />
-          ) : (
-            <Brain size={14} />
-          )}
+          {isLive ? <Sparkles size={14} className="animate-spin" /> : <Brain size={14} />}
           <span>{isLive ? 'Thinking (Live)...' : 'Thought Process'}</span>
         </div>
         <div
@@ -328,9 +305,7 @@ export function TodoListCard({ todos = [] }: TodoListCardProps) {
         <span
           className={styles.todoProgressText}
           style={{
-            color: allComplete
-              ? 'var(--accent-emerald-text)'
-              : 'var(--text-secondary)',
+            color: allComplete ? 'var(--accent-emerald-text)' : 'var(--text-secondary)',
           }}
         >
           {completedCount}/{totalCount} ({progressPct}%)
@@ -342,9 +317,7 @@ export function TodoListCard({ todos = [] }: TodoListCardProps) {
           className={styles.todoFill}
           style={{
             width: `${progressPct}%`,
-            background: allComplete
-              ? 'var(--accent-emerald)'
-              : 'var(--text-primary)',
+            background: allComplete ? 'var(--accent-emerald)' : 'var(--text-primary)',
           }}
         />
       </div>
@@ -368,11 +341,7 @@ export function TodoListCard({ todos = [] }: TodoListCardProps) {
             <div
               key={item?.id ?? idx}
               className={`${styles.todoItem} ${
-                isRunning
-                  ? styles.todoItemRunning
-                  : isDone
-                  ? styles.todoItemDone
-                  : ''
+                isRunning ? styles.todoItemRunning : isDone ? styles.todoItemDone : ''
               }`.trim()}
             >
               {isDone ? (
@@ -387,14 +356,9 @@ export function TodoListCard({ todos = [] }: TodoListCardProps) {
                   style={{ color: 'var(--accent-amber-text)', flexShrink: 0 }}
                 />
               ) : (
-                <Circle
-                  size={14}
-                  style={{ color: 'var(--text-muted)', flexShrink: 0 }}
-                />
+                <Circle size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
               )}
-              <span style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}>
-                {label}
-              </span>
+              <span style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}>{label}</span>
             </div>
           );
         })}

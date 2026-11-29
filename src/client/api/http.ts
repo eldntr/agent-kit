@@ -1,8 +1,4 @@
-import {
-  buildStorageKey,
-  DEFAULT_APP_BRANDING,
-  normalizeStoragePrefix,
-} from '../../shared';
+import { buildStorageKey, DEFAULT_APP_BRANDING, normalizeStoragePrefix } from '../../shared';
 
 export const API_BASE = '/api/v1';
 
@@ -35,10 +31,7 @@ export function getActiveUserId(): string {
   }
 }
 
-export async function requestJson<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
+export async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const userId = getActiveUserId();
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,

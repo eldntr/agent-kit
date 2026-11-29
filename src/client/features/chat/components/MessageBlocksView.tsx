@@ -27,11 +27,7 @@ function isChartImageSrc(src: unknown): src is string {
 function containsChartImage(node: unknown): boolean {
   if (!node || typeof node !== 'object') return false;
   const el = node as HastNodeLike;
-  if (
-    el.type === 'element' &&
-    el.tagName === 'img' &&
-    isChartImageSrc(el.properties?.src)
-  ) {
+  if (el.type === 'element' && el.tagName === 'img' && isChartImageSrc(el.properties?.src)) {
     return true;
   }
   if (Array.isArray(el.children)) {
@@ -53,12 +49,7 @@ function MarkdownSegment({ content }: { content: string }) {
             return <p {...props}>{children}</p>;
           },
           a: ({ href, children, ...props }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              {...props}
-            >
+            <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
               {children}
             </a>
           ),
@@ -70,12 +61,7 @@ function MarkdownSegment({ content }: { content: string }) {
           img: ({ src, alt }) => {
             if (typeof src !== 'string' || !src) return null;
             if (isChartImageSrc(src)) {
-              return (
-                <ChartDisplayCard
-                  chartUrl={src}
-                  title={alt || 'Quantitative Chart'}
-                />
-              );
+              return <ChartDisplayCard chartUrl={src} title={alt || 'Quantitative Chart'} />;
             }
             return <img src={src} alt={alt || ''} />;
           },
@@ -111,8 +97,7 @@ export default function MessageBlocksView({
           const stepRunning =
             isStreaming &&
             (block.status === 'running' ||
-              (Array.isArray(block.tools) &&
-                block.tools.some((t) => t.status === 'running')));
+              (Array.isArray(block.tools) && block.tools.some((t) => t.status === 'running')));
           return (
             <ReasoningStepCard
               key={block.id || `rstep-${idx}`}

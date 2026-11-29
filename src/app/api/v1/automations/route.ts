@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { AutomationRepository } from '@/system/db/automation-repo';
 import { isValidCronExpression } from '@/system/automations/cron-scheduler';
@@ -33,10 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!body.name || !body.name.trim()) {
-      return NextResponse.json(
-        { error: 'Nama otomasi wajib diisi' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Nama otomasi wajib diisi' }, { status: 400 });
     }
 
     if (

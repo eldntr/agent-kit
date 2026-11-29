@@ -40,17 +40,11 @@ function buildSandboxHeaders(contentTypeJson = false): Record<string, string> {
   return headers;
 }
 
-function buildSessionFileUrl(
-  sessionId: string,
-  filename: string,
-  userId: string
-): string {
+function buildSessionFileUrl(sessionId: string, filename: string, userId: string): string {
   const base = `/api/v1/sessions/${encodeURIComponent(
     sessionId
   )}/files/${encodeURIComponent(filename)}`;
-  return userId !== 'default'
-    ? `${base}?user_id=${encodeURIComponent(userId)}`
-    : base;
+  return userId !== 'default' ? `${base}?user_id=${encodeURIComponent(userId)}` : base;
 }
 
 async function persistChartArtifact(
@@ -60,9 +54,7 @@ async function persistChartArtifact(
 ): Promise<string | null> {
   if (!chart.filename || !chart.data_base64) return null;
   const rawName = path.basename(chart.filename).replace(/[^a-zA-Z0-9_.-]/g, '_');
-  const safeName = rawName.toLowerCase().endsWith('.png')
-    ? rawName
-    : `${rawName}.png`;
+  const safeName = rawName.toLowerCase().endsWith('.png') ? rawName : `${rawName}.png`;
 
   const saved = await SessionFilesRepository.saveFile({
     sessionId,
@@ -101,8 +93,7 @@ export async function execInRemoteSandbox(params: {
     return 'Sandbox service is not configured or inactive in the services catalog.';
   }
 
-  const effTimeoutMs =
-    params.timeoutMs ?? service.timeout_ms ?? appConfig.sandbox.timeoutMs;
+  const effTimeoutMs = params.timeoutMs ?? service.timeout_ms ?? appConfig.sandbox.timeoutMs;
   const endpoint = `${service.url}/api/v1/accounts/${encodeURIComponent(
     uid
   )}/sessions/${encodeURIComponent(sid)}/exec`;
@@ -122,9 +113,7 @@ export async function execInRemoteSandbox(params: {
 
     payload = (await res.json().catch(() => ({}))) as RemoteExecResponse;
     if (!res.ok) {
-      return `Sandbox service error (HTTP ${res.status}): ${
-        payload.error || res.statusText
-      }`;
+      return `Sandbox service error (HTTP ${res.status}): ${payload.error || res.statusText}`;
     }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
@@ -217,9 +206,7 @@ export async function uploadFileToRemoteSandbox(params: {
       signal: AbortSignal.timeout(Math.min(service.timeout_ms, 8000)),
     });
     if (!res.ok) {
-      console.warn(
-        `[Sandbox] File sync HTTP ${res.status} for ${params.filename}`
-      );
+      console.warn(`[Sandbox] File sync HTTP ${res.status} for ${params.filename}`);
     }
   } catch (err) {
     console.warn(`[Sandbox] File sync skipped for ${params.filename}:`, err);
@@ -229,10 +216,7 @@ export async function uploadFileToRemoteSandbox(params: {
 /**
  * Deletes the caller's remote sandbox workspace for a session.
  */
-export async function deleteRemoteSessionSandbox(
-  userId: string,
-  sessionId: string
-): Promise<void> {
+export async function deleteRemoteSessionSandbox(userId: string, sessionId: string): Promise<void> {
   const uid = (userId || 'default').trim() || 'default';
   const sid = (sessionId || '').trim();
   if (!sid) return;

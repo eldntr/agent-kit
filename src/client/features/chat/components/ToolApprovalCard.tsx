@@ -10,9 +10,7 @@ interface ToolApprovalCardProps {
 }
 
 export function ToolApprovalCard({ approval }: ToolApprovalCardProps) {
-  const { submitting, errorMsg, submitDecision } = useToolApproval(
-    approval.approval_id
-  );
+  const { submitting, errorMsg, submitDecision } = useToolApproval(approval.approval_id);
 
   let inputPreview = '';
   try {
@@ -28,14 +26,14 @@ export function ToolApprovalCard({ approval }: ToolApprovalCardProps) {
   const cardStateClass = isPending
     ? styles.approvalCardPending
     : approval.status === 'approved'
-    ? styles.approvalCardApproved
-    : styles.approvalCardRejected;
+      ? styles.approvalCardApproved
+      : styles.approvalCardRejected;
 
   const statusTextClass = isPending
     ? styles.approvalStatusPending
     : approval.status === 'approved'
-    ? styles.approvalStatusApproved
-    : styles.approvalStatusRejected;
+      ? styles.approvalStatusApproved
+      : styles.approvalStatusRejected;
 
   return (
     <div className={`${styles.approvalCard} ${cardStateClass}`}>
@@ -53,9 +51,7 @@ export function ToolApprovalCard({ approval }: ToolApprovalCardProps) {
           </strong>
         </div>
 
-        <span className={`${styles.approvalStatus} ${statusTextClass}`}>
-          {approval.status}
-        </span>
+        <span className={`${styles.approvalStatus} ${statusTextClass}`}>{approval.status}</span>
       </div>
 
       <pre className={styles.approvalPreview}>{inputPreview}</pre>
@@ -85,9 +81,7 @@ export function ToolApprovalCard({ approval }: ToolApprovalCardProps) {
         </div>
       )}
 
-      {!isPending && approval.note && (
-        <div className={styles.approvalNote}>{approval.note}</div>
-      )}
+      {!isPending && approval.note && <div className={styles.approvalNote}>{approval.note}</div>}
     </div>
   );
 }

@@ -26,9 +26,7 @@ export function useAccessAndMemory(activeUserId: string) {
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'Failed to load API keys and user memories.'
+          err instanceof Error ? err.message : 'Failed to load API keys and user memories.'
         );
       }
     }
@@ -51,9 +49,7 @@ export function useAccessAndMemory(activeUserId: string) {
         setNewKeyName('');
         await loadAll();
       } catch (err) {
-        setErrorMsg(
-          err instanceof Error ? err.message : 'Failed to create API key.'
-        );
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to create API key.');
       }
     },
     [newKeyName, loadAll]
@@ -65,9 +61,7 @@ export function useAccessAndMemory(activeUserId: string) {
       await authApi.revokeApiKey(keyId);
       setKeys((prev) => prev.filter((k) => k.id !== keyId));
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to revoke API key.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke API key.');
     }
   }, []);
 
@@ -84,9 +78,7 @@ export function useAccessAndMemory(activeUserId: string) {
         setMemories((prev) => [res.memory, ...prev]);
         setNewMemoryContent('');
       } catch (err) {
-        setErrorMsg(
-          err instanceof Error ? err.message : 'Failed to save memory.'
-        );
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to save memory.');
       }
     },
     [newMemoryContent, newMemoryCategory]
@@ -98,9 +90,7 @@ export function useAccessAndMemory(activeUserId: string) {
       await authApi.deleteUserMemory(memoryId);
       setMemories((prev) => prev.filter((m) => m.id !== memoryId));
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to delete memory.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete memory.');
     }
   }, []);
 

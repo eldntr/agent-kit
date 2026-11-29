@@ -35,22 +35,14 @@ export function useAutomations({
   const [isLoading, setIsLoading] = useState(false);
   const [view, setView] = useState<'list' | 'form'>('list');
   const [editingAuto, setEditingAuto] = useState<AutomationItem | null>(null);
-  const [formValues, setFormValues] = useState<AutomationFormValues>(
-    DEFAULT_CREATE_VALUES
-  );
+  const [formValues, setFormValues] = useState<AutomationFormValues>(DEFAULT_CREATE_VALUES);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [testPrompt, setTestPrompt] = useState(
-    'Run diagnostics and summarize current status.'
-  );
-  const [testResult, setTestResult] = useState<AutomationTriggerResult | null>(
-    null
-  );
-  const [pendingDelete, setPendingDelete] = useState<AutomationItem | null>(
-    null
-  );
+  const [testPrompt, setTestPrompt] = useState('Run diagnostics and summarize current status.');
+  const [testResult, setTestResult] = useState<AutomationTriggerResult | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AutomationItem | null>(null);
 
   const fetchAutomations = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
@@ -112,18 +104,14 @@ export function useAutomations({
     try {
       const payload = {
         name: formValues.name.trim(),
-        slug:
-          formValues.slug.trim() ||
-          formValues.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        slug: formValues.slug.trim() || formValues.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         description: formValues.description.trim(),
         custom_rules: formValues.custom_rules.trim() || undefined,
         system_prompt: formValues.system_prompt.trim() || undefined,
         allowed_tools: formValues.allowed_tools,
         active_skills: formValues.active_skills,
         model: formValues.model.trim(),
-        temperature: Number.isFinite(formValues.temperature)
-          ? formValues.temperature
-          : 0.2,
+        temperature: Number.isFinite(formValues.temperature) ? formValues.temperature : 0.2,
         output_mode: formValues.output_mode,
         require_approval: Boolean(formValues.require_approval),
         schedule_cron: formValues.schedule_cron.trim(),
@@ -139,9 +127,7 @@ export function useAutomations({
       await fetchAutomations();
       setView('list');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to save automation.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save automation.');
     } finally {
       setIsSubmitting(false);
     }
@@ -156,9 +142,7 @@ export function useAutomations({
       await automationsApi.deleteAutomation(target.id);
       await fetchAutomations();
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to delete automation.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete automation.');
     }
   };
 
@@ -175,8 +159,7 @@ export function useAutomations({
       onRefreshSessions?.();
     } catch (err) {
       setTestResult({
-        error:
-          err instanceof Error ? err.message : 'Failed to trigger automation',
+        error: err instanceof Error ? err.message : 'Failed to trigger automation',
       });
     } finally {
       setTestingId(null);

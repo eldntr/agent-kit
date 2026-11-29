@@ -50,13 +50,7 @@ export default function MCPHubModal({
       subtitle="Attach public catalog servers or register private MCP endpoints"
       icon={<Cpu size={16} />}
       size="lg"
-      subHeader={
-        <Tabs
-          items={tabs}
-          activeId={hub.activeTab}
-          onChange={hub.setActiveTab}
-        />
-      }
+      subHeader={<Tabs items={tabs} activeId={hub.activeTab} onChange={hub.setActiveTab} />}
     >
       {hub.activeTab === 'catalog' && (
         <McpCatalogTab

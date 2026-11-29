@@ -1,9 +1,6 @@
 import type { AutomationRecord } from '../db/automation-repo';
 import { AutomationRepository } from '../db/automation-repo';
-import {
-  AutomationRunsRepository,
-  AutomationTriggerSource,
-} from '../db/automation-repo';
+import { AutomationRunsRepository, type AutomationTriggerSource } from '../db/automation-repo';
 import { ChatSessionRepository } from '../db/chat-repo';
 import { streamAgentChat } from '../../llm/orchestrator';
 import type { ApprovalMode } from '../../llm/approval';
@@ -35,9 +32,7 @@ export function extractStructuredJson(answer: string): any {
     }
   }
 
-  const rawMatch = answer.match(
-    /(?:^|\n)\s*(?:json\s*)?([\{\[][\s\S]*?[\}\]])\s*$/i
-  );
+  const rawMatch = answer.match(/(?:^|\n)\s*(?:json\s*)?([{[][\s\S]*?[}\]])\s*$/i);
   if (rawMatch) {
     try {
       return JSON.parse(rawMatch[1].trim());
@@ -83,15 +78,13 @@ export async function executeAutomationRun(
 
   try {
     const effectiveModel =
-      (typeof body.model === 'string' && body.model.trim()) ||
-      auto.model?.trim() ||
-      undefined;
+      (typeof body.model === 'string' && body.model.trim()) || auto.model?.trim() || undefined;
 
     const effectiveFallbackModels = Array.isArray(body.fallback_models)
       ? body.fallback_models
       : Array.isArray(auto.fallback_models)
-      ? auto.fallback_models
-      : undefined;
+        ? auto.fallback_models
+        : undefined;
 
     await ChatSessionRepository.ensureSession(sessionId, sessionTitle, effUserId, {
       automation_id: auto.id,
@@ -109,15 +102,15 @@ export async function executeAutomationRun(
     const effectiveSkills = Array.isArray(body.skills)
       ? body.skills
       : auto.active_skills && auto.active_skills.length > 0
-      ? auto.active_skills
-      : undefined;
+        ? auto.active_skills
+        : undefined;
 
     const effectiveTemp =
       typeof body.temperature === 'number'
         ? body.temperature
         : typeof auto.temperature === 'number'
-        ? auto.temperature
-        : 0.2;
+          ? auto.temperature
+          : 0.2;
 
     const effectiveApprovalMode = resolveAutomationApprovalMode(auto, body);
 
@@ -175,9 +168,7 @@ export async function executeAutomationRun(
     await AutomationRepository.incrementExecution(auto.id);
 
     const parsedResult = extractStructuredJson(finalAnswer);
-    const decisionVal = parsedResult?.decision
-      ? String(parsedResult.decision).toUpperCase()
-      : null;
+    const decisionVal = parsedResult?.decision ? String(parsedResult.decision).toUpperCase() : null;
 
     const postResult = await runAutomationPostPlugins({
       plugins,
@@ -196,8 +187,8 @@ export async function executeAutomationRun(
     const finalSessionTitle = isSkipped
       ? `⏭ [SKIP] [${auto.name}] ${cleanPromptPreview}`
       : decisionVal
-      ? `⚡ [${auto.name}] [${decisionVal}] ${cleanPromptPreview}`
-      : sessionTitle;
+        ? `⚡ [${auto.name}] [${decisionVal}] ${cleanPromptPreview}`
+        : sessionTitle;
 
     await ChatSessionRepository.updateSession(sessionId, {
       title: finalSessionTitle,
@@ -232,12 +223,8 @@ export async function executeAutomationRun(
       session_title: finalSessionTitle,
       decision: decisionVal,
       ...(parsedResult?.outcome ? { outcome: parsedResult.outcome } : {}),
-      ...(parsedResult?.exclude_reason
-        ? { exclude_reason: parsedResult.exclude_reason }
-        : {}),
-      ...(postResult.dispatches.length > 0
-        ? { dispatches: postResult.dispatches }
-        : {}),
+      ...(parsedResult?.exclude_reason ? { exclude_reason: parsedResult.exclude_reason } : {}),
+      ...(postResult.dispatches.length > 0 ? { dispatches: postResult.dispatches } : {}),
       result: parsedResult || finalAnswer,
       raw_answer: finalAnswer,
       tools_executed: collectedTraces.map((t) => t.tool),

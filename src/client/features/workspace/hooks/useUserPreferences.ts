@@ -13,24 +13,20 @@ export function useUserPreferences(
   const { storagePrefix } = useAppBranding();
   const customMcpsKey = buildStorageKey(storagePrefix, 'custom_mcps');
   const activeMcpsKey = buildStorageKey(storagePrefix, 'active_mcp_names');
-  const activeSkillsKey = buildStorageKey(
-    storagePrefix,
-    `active_skills_${activeUserId}`
-  );
+  const activeSkillsKey = buildStorageKey(storagePrefix, `active_skills_${activeUserId}`);
   const settingsKey = buildStorageKey(storagePrefix, `settings_${activeUserId}`);
 
-  const [customMcps, setCustomMcps] = useLocalStorage<CustomMcpServer[]>(
-    customMcpsKey,
-    []
+  const [customMcps, setCustomMcps] = useLocalStorage<CustomMcpServer[]>(customMcpsKey, []);
+
+  const [storedActiveMcps, setStoredActiveMcps] = useLocalStorage<string[] | null>(
+    activeMcpsKey,
+    null
   );
 
-  const [storedActiveMcps, setStoredActiveMcps] = useLocalStorage<
-    string[] | null
-  >(activeMcpsKey, null);
-
-  const [storedActiveSkills, setStoredActiveSkills] = useLocalStorage<
-    string[] | null
-  >(activeSkillsKey, null);
+  const [storedActiveSkills, setStoredActiveSkills] = useLocalStorage<string[] | null>(
+    activeSkillsKey,
+    null
+  );
 
   const [storedSettings, setUserSettings] = useLocalStorage<UserSettings>(
     settingsKey,
@@ -100,9 +96,7 @@ export function useUserPreferences(
     (mcp: McpServerBase) => {
       setStoredActiveMcps((prev) => {
         const base = prev ?? defaultMcpNames;
-        return base.includes(mcp.name)
-          ? base.filter((n) => n !== mcp.name)
-          : [...base, mcp.name];
+        return base.includes(mcp.name) ? base.filter((n) => n !== mcp.name) : [...base, mcp.name];
       });
     },
     [setStoredActiveMcps, defaultMcpNames]

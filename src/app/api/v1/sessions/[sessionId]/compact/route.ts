@@ -1,14 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { createOpenAIClient } from '@/llm/client';
 import { compactConversationHistory } from '@/llm/compactor';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
 
-export async function POST(
-  req: NextRequest,
-  context: { params: Promise<{ sessionId: string }> }
-) {
+export async function POST(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {

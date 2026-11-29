@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { attachSessionCookie } from '@/system/auth';
 import { UserRepository } from '@/system/db/auth-repo';
 
@@ -8,10 +8,7 @@ export async function POST(req: NextRequest) {
     const { username, password } = body;
 
     if (!username || !password) {
-      return NextResponse.json(
-        { error: 'Username dan password wajib diisi' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Username dan password wajib diisi' }, { status: 400 });
     }
 
     const user = await UserRepository.login({

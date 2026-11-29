@@ -15,8 +15,7 @@ export function buildTodoTools(ctx: ToolContext): AgentToolDefinition[] {
           action: {
             type: 'string',
             enum: ['set', 'add', 'update', 'clear'],
-            description:
-              "Action to perform ('set', 'add', 'update', 'clear'). Default is 'set'.",
+            description: "Action to perform ('set', 'add', 'update', 'clear'). Default is 'set'.",
           },
           todos: {
             type: 'array',
@@ -54,12 +53,10 @@ export function buildTodoTools(ctx: ToolContext): AgentToolDefinition[] {
         },
       },
       execute: async ({ action, todos, tasks }) => {
-        const act = String(action || 'set').trim().toLowerCase();
-        const rawList = Array.isArray(todos)
-          ? todos
-          : Array.isArray(tasks)
-          ? tasks
-          : [];
+        const act = String(action || 'set')
+          .trim()
+          .toLowerCase();
+        const rawList = Array.isArray(todos) ? todos : Array.isArray(tasks) ? tasks : [];
         const extractText = (t: any, idx: number) =>
           typeof t === 'string'
             ? t.trim()

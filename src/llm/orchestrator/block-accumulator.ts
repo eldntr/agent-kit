@@ -1,4 +1,4 @@
-import { AgentBlock, ReasoningStepBlock, ToolTrace, TextBlock } from '../types';
+import type { AgentBlock, ReasoningStepBlock, ToolTrace, TextBlock } from '../types';
 
 export class BlockAccumulator {
   public readonly collectedThoughts: string[] = [];

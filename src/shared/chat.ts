@@ -47,11 +47,7 @@ export interface LegacyToolBlock {
   status?: ToolStatus;
 }
 
-export type MessageBlock =
-  | ReasoningStepBlock
-  | TextBlock
-  | TodoBlock
-  | LegacyToolBlock;
+export type MessageBlock = ReasoningStepBlock | TextBlock | TodoBlock | LegacyToolBlock;
 
 export interface ChatAttachment {
   name: string;

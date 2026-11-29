@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { getDefaultModelId } from '@/llm/client';
 import { resolveRequestAuth } from '@/system/auth';
 import { ModelRepository, type SaveModelInput } from '@/system/db/catalog-repo';
@@ -17,8 +17,7 @@ export async function GET(req: NextRequest) {
       total: models.length,
     });
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to list available models';
+    const message = err instanceof Error ? err.message : 'Failed to list available models';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -39,12 +38,8 @@ export async function POST(req: NextRequest) {
       model: saved,
     });
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to save custom model';
+    const message = err instanceof Error ? err.message : 'Failed to save custom model';
     const isValidation = message.includes('Model ID');
-    return NextResponse.json(
-      { error: message },
-      { status: isValidation ? 400 : 500 }
-    );
+    return NextResponse.json({ error: message }, { status: isValidation ? 400 : 500 });
   }
 }

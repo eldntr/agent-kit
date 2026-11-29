@@ -19,9 +19,7 @@ export function useAutomationRuns(automationId: string) {
       const res = await automationsApi.listAutomationRuns(automationId, 10);
       setRuns(res.runs || []);
     } catch (err) {
-      setRunsError(
-        err instanceof Error ? err.message : 'Failed to load run history.'
-      );
+      setRunsError(err instanceof Error ? err.message : 'Failed to load run history.');
     } finally {
       setRunsLoading(false);
     }

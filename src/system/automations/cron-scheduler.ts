@@ -17,12 +17,7 @@ const CRON_FIELD_LIMITS: Array<{ min: number; max: number }> = [
   { min: 0, max: 6 },
 ];
 
-function parseCronToken(
-  token: string,
-  min: number,
-  max: number,
-  isDow: boolean
-): number[] | null {
+function parseCronToken(token: string, min: number, max: number, isDow: boolean): number[] | null {
   const clean = token.trim();
   if (!clean) return null;
 
@@ -115,10 +110,7 @@ export function isValidCronExpression(expr: string): boolean {
 /**
  * Checks whether a 5-field cron expression matches the given `date` (down to minute precision).
  */
-export function matchesCronExpression(
-  expr: string,
-  date: Date = new Date()
-): boolean {
+export function matchesCronExpression(expr: string, date: Date = new Date()): boolean {
   const specs = parseCronExpression(expr);
   if (!specs) return false;
 
@@ -147,9 +139,8 @@ export function matchesCronExpression(
 export function formatCronMinuteKey(date: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return (
-    [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join(
-      '-'
-    ) + `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+    [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
   );
 }
 
@@ -222,9 +213,7 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
       triggered += 1;
 
       const prompt =
-        auto.schedule_prompt ||
-        auto.description ||
-        `Run scheduled automation '${auto.name}'.`;
+        auto.schedule_prompt || auto.description || `Run scheduled automation '${auto.name}'.`;
 
       executeAutomationRun({
         automation: auto,
@@ -236,10 +225,7 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
         },
       })
         .catch((err: any) => {
-          console.error(
-            `[Scheduler] Cron automation '${auto.slug}' failed:`,
-            err?.message || err
-          );
+          console.error(`[Scheduler] Cron automation '${auto.slug}' failed:`, err?.message || err);
         })
         .finally(() => {
           state.activeRuns.delete(auto.id);

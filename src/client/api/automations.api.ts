@@ -1,8 +1,4 @@
-import type {
-  AutomationItem,
-  AutomationRunItem,
-  AutomationTriggerResult,
-} from '../../shared';
+import type { AutomationItem, AutomationRunItem, AutomationTriggerResult } from '../../shared';
 import { requestJson } from './http';
 
 export const automationsApi = {
@@ -13,13 +9,10 @@ export const automationsApi = {
     ),
 
   createAutomation: (payload: Partial<AutomationItem>) =>
-    requestJson<{ success: boolean; automation: AutomationItem }>(
-      '/automations',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    requestJson<{ success: boolean; automation: AutomationItem }>('/automations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   updateAutomation: (id: string, payload: Partial<AutomationItem>) =>
     requestJson<{ success: boolean; automation: AutomationItem }>(
@@ -31,32 +24,25 @@ export const automationsApi = {
     ),
 
   deleteAutomation: (id: string) =>
-    requestJson<{ success: boolean; message?: string }>(
-      `/automations/${encodeURIComponent(id)}`,
-      {
-        method: 'DELETE',
-      }
-    ),
+    requestJson<{ success: boolean; message?: string }>(`/automations/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 
   triggerAutomation: (
     id: string,
     payload: { prompt: string; trigger_source?: 'manual' | 'webhook' }
   ) =>
-    requestJson<AutomationTriggerResult>(
-      `/automations/${encodeURIComponent(id)}/trigger`,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    requestJson<AutomationTriggerResult>(`/automations/${encodeURIComponent(id)}/trigger`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   listAutomationRuns: (id: string, limit = 20, signal?: AbortSignal) =>
     requestJson<{
       success: boolean;
       runs: AutomationRunItem[];
       count: number;
-    }>(
-      `/automations/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(String(limit))}`,
-      { signal }
-    ),
+    }>(`/automations/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(String(limit))}`, {
+      signal,
+    }),
 };

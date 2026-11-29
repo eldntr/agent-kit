@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Globe, Lock, RefreshCw } from 'lucide-react';
 import type { McpVerifyResult } from '../../../shared';
 import { AlertBanner, Button, FieldLabel, Input, Select } from '../../ui';
@@ -91,10 +91,7 @@ export default function AddMcpFormTab({
 
         <div>
           <FieldLabel>Category</FieldLabel>
-          <Select
-            value={values.category}
-            onChange={(e) => onChange({ category: e.target.value })}
-          >
+          <Select value={values.category} onChange={(e) => onChange({ category: e.target.value })}>
             <option value="trading">Trading &amp; Crypto</option>
             <option value="developer">Developer &amp; DevOps</option>
             <option value="database">Database &amp; Query</option>
@@ -159,15 +156,8 @@ export default function AddMcpFormTab({
       )}
 
       <div className={styles.formActions}>
-        <Button
-          variant="secondary"
-          onClick={onVerify}
-          disabled={isVerifying}
-        >
-          <RefreshCw
-            size={13}
-            className={isVerifying ? 'animate-spin' : undefined}
-          />
+        <Button variant="secondary" onClick={onVerify} disabled={isVerifying}>
+          <RefreshCw size={13} className={isVerifying ? 'animate-spin' : undefined} />
           <span>{isVerifying ? 'Testing...' : 'Test Connection'}</span>
         </Button>
 

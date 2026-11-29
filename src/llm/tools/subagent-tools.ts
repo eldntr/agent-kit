@@ -1,8 +1,4 @@
-import type {
-  AgentToolDefinition,
-  BuildSessionToolsOptions,
-  ToolContext,
-} from './types';
+import type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext } from './types';
 
 export function buildSubagentTools(
   ctx: ToolContext,
@@ -43,8 +39,7 @@ export function buildSubagentTools(
       execute: async ({ task, context, model, skills }) => {
         if (!options?.runSubagent) {
           return JSON.stringify({
-            error:
-              'Sub-agent delegation is only available during active agent runs.',
+            error: 'Sub-agent delegation is only available during active agent runs.',
           });
         }
         const cleanTask = String(task || '').trim();
@@ -65,9 +60,7 @@ export function buildSubagentTools(
           });
         } catch (err: unknown) {
           return JSON.stringify({
-            error: `Sub-agent failed: ${
-              err instanceof Error ? err.message : String(err)
-            }`,
+            error: `Sub-agent failed: ${err instanceof Error ? err.message : String(err)}`,
           });
         }
       },

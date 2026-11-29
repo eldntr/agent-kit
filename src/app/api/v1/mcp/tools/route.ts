@@ -4,10 +4,7 @@ import { buildSessionAndBuiltinTools } from '@/llm/tools';
 
 export async function GET() {
   try {
-    const [mcpTools, servers] = await Promise.all([
-      getSystemMcpTools(),
-      getMcpServerStatus(),
-    ]);
+    const [mcpTools, servers] = await Promise.all([getSystemMcpTools(), getMcpServerStatus()]);
     const localTools = buildSessionAndBuiltinTools('status-check', 'default');
 
     const toolsSummary = [
@@ -33,4 +30,3 @@ export async function GET() {
     );
   }
 }
-

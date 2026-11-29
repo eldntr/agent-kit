@@ -1,9 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createStreamWithRetryAndFallback,
-  isRetryableLlmError,
-} from '../../llm/client';
+import { createStreamWithRetryAndFallback, isRetryableLlmError } from '../../llm/client';
 import {
   createPendingApproval,
   doesToolRequireApproval,
@@ -204,11 +201,7 @@ describe('agent resilience, HITL gate, compaction & domain-agnostic stage gate',
     });
     assert.equal(compactedRes.compacted, true);
     assert.equal(compactedRes.history.length, 5);
-    assert.ok(
-      compactedRes.history[0].content.includes(
-        '[AUTO-COMPACTED CONVERSATION SUMMARY'
-      )
-    );
+    assert.ok(compactedRes.history[0].content.includes('[AUTO-COMPACTED CONVERSATION SUMMARY'));
     assert.equal(compactedRes.history[4].content, longHistory[11].content);
 
     // Generic mcp:<prefix> grouping without hardcoded trading names

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import styles from './ui.module.css';
 
 export interface EmptyStateProps {
@@ -9,13 +9,7 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({
-  icon,
-  title,
-  description,
-  action,
-  className = '',
-}: EmptyStateProps) {
+export function EmptyState({ icon, title, description, action, className = '' }: EmptyStateProps) {
   return (
     <div className={`${styles.emptyState} ${className}`.trim()}>
       {icon && <div className={styles.emptyStateIcon}>{icon}</div>}

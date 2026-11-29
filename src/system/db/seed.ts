@@ -99,16 +99,11 @@ export async function seedSkills(db: Db): Promise<void> {
     activeSystemNames.push(name);
     const title = String(meta.title || name);
     const category = String(
-      meta.category ||
-        (name.includes('signal') || name.includes('market')
-          ? 'trading'
-          : 'coding')
+      meta.category || (name.includes('signal') || name.includes('market') ? 'trading' : 'coding')
     );
     const description = String(meta.description || '');
     const triggers = Array.isArray(meta.triggers)
-      ? meta.triggers
-          .map((t: unknown) => String(t).trim().toLowerCase())
-          .filter(Boolean)
+      ? meta.triggers.map((t: unknown) => String(t).trim().toLowerCase()).filter(Boolean)
       : [];
 
     const existingSys = await col.find({ name, is_system: true }).toArray();
@@ -177,9 +172,7 @@ export async function seedDefaultMcpServers(db: Db): Promise<void> {
     };
 
     if (item.is_system) {
-      const existing = await col
-        .find({ name: item.name, is_system: true })
-        .toArray();
+      const existing = await col.find({ name: item.name, is_system: true }).toArray();
       if (existing.length > 1) {
         for (const dup of existing.slice(1)) {
           await col.deleteOne({ _id: dup._id });
@@ -273,15 +266,11 @@ export async function seedDefaultServices(db: Db): Promise<void> {
       description: item.description,
       is_system: item.is_system,
       is_active: item.is_active,
-      ...(item.default_limit !== undefined
-        ? { default_limit: item.default_limit }
-        : {}),
+      ...(item.default_limit !== undefined ? { default_limit: item.default_limit } : {}),
     };
 
     if (item.is_system) {
-      const existing = await col
-        .find({ name: item.name, is_system: true })
-        .toArray();
+      const existing = await col.find({ name: item.name, is_system: true }).toArray();
       if (existing.length > 1) {
         for (const dup of existing.slice(1)) {
           await col.deleteOne({ _id: dup._id });
@@ -302,11 +291,7 @@ export async function seedDefaultServices(db: Db): Promise<void> {
         updateDoc.$unset = { default_limit: '' };
       }
 
-      await col.updateOne(
-        { name: item.name, is_system: true },
-        updateDoc,
-        { upsert: true }
-      );
+      await col.updateOne({ name: item.name, is_system: true }, updateDoc, { upsert: true });
     } else {
       await col.updateOne(
         { name: item.name, is_system: false },
@@ -380,9 +365,7 @@ export async function seedDefaultModels(db: Db): Promise<void> {
     };
 
     if (item.is_system) {
-      const existing = await col
-        .find({ model_id: item.model_id, is_system: true })
-        .toArray();
+      const existing = await col.find({ model_id: item.model_id, is_system: true }).toArray();
       if (existing.length > 1) {
         for (const dup of existing.slice(1)) {
           await col.deleteOne({ _id: dup._id });

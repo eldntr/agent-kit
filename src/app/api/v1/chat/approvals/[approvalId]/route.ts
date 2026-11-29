@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolvePendingApproval } from '@/llm/approval';
 import { resolveRequestAuth } from '@/system/auth';
 
-export async function POST(
-  req: NextRequest,
-  context: { params: Promise<{ approvalId: string }> }
-) {
+export async function POST(req: NextRequest, context: { params: Promise<{ approvalId: string }> }) {
   try {
     const body = await req.json().catch(() => ({}));
     const auth = await resolveRequestAuth(req, body?.user_id);
@@ -22,10 +19,7 @@ export async function POST(
     });
 
     if (outcome === 'not_found') {
-      return NextResponse.json(
-        { error: 'Approval request not found or expired' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Approval request not found or expired' }, { status: 404 });
     }
     if (outcome === 'forbidden') {
       return NextResponse.json(

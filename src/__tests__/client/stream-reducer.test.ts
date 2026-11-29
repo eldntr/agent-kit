@@ -56,13 +56,9 @@ describe('stream-reducer', () => {
     assert.equal(msgAfterThought.blocks?.length, 1);
     assert.equal(msgAfterThought.blocks?.[0].type, 'reasoning_step');
 
-    const afterAction = applyToolAction(
-      afterThought,
-      'sess-1',
-      'a1',
-      'binance_get_price',
-      { symbol: 'BTCUSDT' }
-    );
+    const afterAction = applyToolAction(afterThought, 'sess-1', 'a1', 'binance_get_price', {
+      symbol: 'BTCUSDT',
+    });
     const msgAfterAction = afterAction[0].messages[1];
     assert.equal(msgAfterAction.tools?.length, 1);
     assert.equal(msgAfterAction.tools?.[0].status, 'running');
@@ -79,12 +75,7 @@ describe('stream-reducer', () => {
     ]);
     assert.equal(afterTodo[0].todos.length, 1);
 
-    const afterDelta = applyAnswerDelta(
-      afterTodo,
-      'sess-1',
-      'a1',
-      'BTC trades at $95,000.'
-    );
+    const afterDelta = applyAnswerDelta(afterTodo, 'sess-1', 'a1', 'BTC trades at $95,000.');
     const msgAfterDelta = afterDelta[0].messages[1];
     assert.equal(msgAfterDelta.content, 'BTC trades at $95,000.');
     assert.equal(msgAfterDelta.blocks?.[0].type, 'reasoning_step');
@@ -150,16 +141,8 @@ describe('stream-reducer', () => {
 
   it('tracks live status, HITL tool approvals, and usage metrics immutably', () => {
     const initial = makeBaseSession();
-    const withStatus = applyStatusUpdate(
-      initial,
-      'sess-1',
-      'a1',
-      'Compacting older turns...'
-    );
-    assert.equal(
-      withStatus[0].messages[1].statusText,
-      'Compacting older turns...'
-    );
+    const withStatus = applyStatusUpdate(initial, 'sess-1', 'a1', 'Compacting older turns...');
+    assert.equal(withStatus[0].messages[1].statusText, 'Compacting older turns...');
 
     const withApproval = applyApprovalRequired(withStatus, 'sess-1', 'a1', {
       approval_id: 'apr_1',
@@ -179,10 +162,7 @@ describe('stream-reducer', () => {
       'Approved in UI'
     );
     assert.equal(resolved[0].messages[1].approvals?.[0].status, 'approved');
-    assert.equal(
-      resolved[0].messages[1].approvals?.[0].note,
-      'Approved in UI'
-    );
+    assert.equal(resolved[0].messages[1].approvals?.[0].note, 'Approved in UI');
 
     const withUsage = applyUsageUpdate(resolved, 'sess-1', 'a1', {
       model: 'deepseek/deepseek-chat',

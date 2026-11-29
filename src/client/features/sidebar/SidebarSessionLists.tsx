@@ -12,10 +12,7 @@ import {
 } from 'lucide-react';
 import { useClickOutside } from '../../hooks/useBrowserHooks';
 import type { ChatSession, UserProfile } from '../../../shared';
-import {
-  getCleanAutomationSessionTitle,
-  getSessionDecision,
-} from './session-grouping';
+import { getCleanAutomationSessionTitle, getSessionDecision } from './session-grouping';
 import styles from './sidebar.module.css';
 
 interface AutomationSessionListProps {
@@ -34,9 +31,7 @@ export function AutomationSessionList({
   onDeleteSession,
 }: AutomationSessionListProps) {
   const [isSectionOpen, setIsSectionOpen] = useState(true);
-  const [collapsedGroups, setCollapsedGroups] = useState<
-    Record<string, boolean>
-  >({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   if (totalCount === 0) return null;
 
@@ -52,11 +47,7 @@ export function AutomationSessionList({
         className={styles.autoSectionToggle}
       >
         <div className={styles.autoSectionLeft}>
-          {isSectionOpen ? (
-            <ChevronDown size={13} />
-          ) : (
-            <ChevronRight size={13} />
-          )}
+          {isSectionOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           <Zap size={12} />
           <span>Automations</span>
         </div>
@@ -67,9 +58,7 @@ export function AutomationSessionList({
         <div className={styles.autoGroupsStack}>
           {Object.entries(groups).map(([groupName, groupSessions]) => {
             const isCollapsed = Boolean(collapsedGroups[groupName]);
-            const hasActive = groupSessions.some(
-              (s) => s.id === activeSessionId
-            );
+            const hasActive = groupSessions.some((s) => s.id === activeSessionId);
 
             return (
               <div
@@ -97,9 +86,7 @@ export function AutomationSessionList({
                       {groupName}
                     </span>
                   </div>
-                  <span className={styles.autoGroupCount}>
-                    {groupSessions.length}
-                  </span>
+                  <span className={styles.autoGroupCount}>{groupSessions.length}</span>
                 </button>
 
                 {!isCollapsed && (
@@ -123,30 +110,22 @@ export function AutomationSessionList({
                             title={session.title}
                           >
                             {decision === 'APPROVE' ? (
-                              <span
-                                className={`${styles.decisionBadge} ${styles.decisionApprove}`}
-                              >
+                              <span className={`${styles.decisionBadge} ${styles.decisionApprove}`}>
                                 APPROVE
                               </span>
                             ) : decision === 'REJECT' ? (
-                              <span
-                                className={`${styles.decisionBadge} ${styles.decisionReject}`}
-                              >
+                              <span className={`${styles.decisionBadge} ${styles.decisionReject}`}>
                                 REJECT
                               </span>
                             ) : (
                               <Zap size={11} className={styles.iconAmber} />
                             )}
-                            <span className={styles.sessionTitleText}>
-                              {cleanTitle}
-                            </span>
+                            <span className={styles.sessionTitleText}>{cleanTitle}</span>
                           </button>
 
                           <div className={styles.sessionRowMeta}>
                             {isActive && (
-                              <span
-                                className={`${styles.activeDot} ${styles.activeDotAmber}`}
-                              />
+                              <span className={`${styles.activeDot} ${styles.activeDotAmber}`} />
                             )}
                             <button
                               type="button"
@@ -198,9 +177,7 @@ export function DirectSessionList({
             return (
               <div
                 key={session.id}
-                className={`${styles.sessionRow} ${
-                  isActive ? styles.sessionRowActive : ''
-                }`.trim()}
+                className={`${styles.sessionRow} ${isActive ? styles.sessionRowActive : ''}`.trim()}
               >
                 <button
                   type="button"
@@ -208,9 +185,7 @@ export function DirectSessionList({
                   className={styles.sessionSelectBtn}
                 >
                   <MessageSquare size={13} className={styles.iconMuted} />
-                  <span className={styles.sessionTitleText}>
-                    {session.title || 'New chat'}
-                  </span>
+                  <span className={styles.sessionTitleText}>{session.title || 'New chat'}</span>
                 </button>
 
                 <div className={styles.sessionRowMeta}>

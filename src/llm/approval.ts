@@ -30,10 +30,7 @@ function getApprovalMap(): Map<string, PendingApprovalEntry> {
   return global._pendingToolApprovals;
 }
 
-const SIDE_EFFECT_BUILTIN_TOOLS = new Set([
-  'run_linux_sandbox',
-  'run_python_sandbox',
-]);
+const SIDE_EFFECT_BUILTIN_TOOLS = new Set(['run_linux_sandbox', 'run_python_sandbox']);
 
 const SIDE_EFFECT_MCP_RE =
   /(?:^|_)(?:order|trade|buy|sell|execute|transfer|withdraw|deposit|cancel|close|delete|remove|drop|write|create|update|send|post|dispatch|modify)(?:_|$)/i;

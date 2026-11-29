@@ -52,9 +52,6 @@ export async function syncFileToSandbox(
   });
 }
 
-export async function cleanupSessionSandbox(
-  sessionId: string,
-  userId = 'default'
-): Promise<void> {
+export async function cleanupSessionSandbox(sessionId: string, userId = 'default'): Promise<void> {
   await deleteRemoteSessionSandbox(userId, sessionId);
 }

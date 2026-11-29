@@ -1,4 +1,5 @@
-import React, { useEffect, useId } from 'react';
+import type React from 'react';
+import { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 import styles from './ui.module.css';
@@ -76,12 +77,7 @@ export function Modal({
 
           <div className={styles.modalHeaderActions}>
             {headerActions}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onClose}
-              aria-label="Close dialog"
-            >
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close dialog">
               <X size={16} />
             </Button>
           </div>

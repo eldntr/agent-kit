@@ -1,9 +1,5 @@
-import React from 'react';
-import type {
-  AutomationFormValues,
-  AutomationOutputMode,
-  ModelCatalogItem,
-} from '../../../shared';
+import type React from 'react';
+import type { AutomationFormValues, AutomationOutputMode, ModelCatalogItem } from '../../../shared';
 import { Button, FieldLabel, Input, Select, Textarea } from '../../ui';
 import ModelPickerField from '../models/ModelPickerField';
 import styles from './automations.module.css';
@@ -55,9 +51,7 @@ export default function AutomationForm({
       </div>
 
       <div>
-        <FieldLabel>
-          Trigger Slug (/api/v1/automations/[slug]/trigger) *
-        </FieldLabel>
+        <FieldLabel>Trigger Slug (/api/v1/automations/[slug]/trigger) *</FieldLabel>
         <Input
           type="text"
           mono
@@ -97,16 +91,10 @@ export default function AutomationForm({
           <FieldLabel>HTTP Response Format (Output Mode)</FieldLabel>
           <Select
             value={values.output_mode}
-            onChange={(e) =>
-              onChange({ output_mode: e.target.value as AutomationOutputMode })
-            }
+            onChange={(e) => onChange({ output_mode: e.target.value as AutomationOutputMode })}
           >
-            <option value="json">
-              JSON Structured (Structured payload for downstream apps)
-            </option>
-            <option value="full">
-              Full Narrative &amp; Report (Complete analysis output)
-            </option>
+            <option value="json">JSON Structured (Structured payload for downstream apps)</option>
+            <option value="full">Full Narrative &amp; Report (Complete analysis output)</option>
           </Select>
         </div>
 
@@ -122,9 +110,7 @@ export default function AutomationForm({
             onChange={(e) => {
               const parsed = parseFloat(e.target.value);
               onChange({
-                temperature: Number.isFinite(parsed)
-                  ? Math.max(0, Math.min(1.5, parsed))
-                  : 0.2,
+                temperature: Number.isFinite(parsed) ? Math.max(0, Math.min(1.5, parsed)) : 0.2,
               });
             }}
           />
@@ -176,8 +162,8 @@ export default function AutomationForm({
             Require Human-in-the-Loop Approval for Side-Effect Tools
           </div>
           <div className={styles.checkboxDesc}>
-            Disabled by default so webhooks and scheduled cron jobs run
-            unattended without waiting for manual clicks.
+            Disabled by default so webhooks and scheduled cron jobs run unattended without waiting
+            for manual clicks.
           </div>
         </div>
       </label>
@@ -187,11 +173,7 @@ export default function AutomationForm({
           Cancel
         </Button>
         <Button type="submit" variant="primary" disabled={isSubmitting}>
-          {isSubmitting
-            ? 'Saving...'
-            : isEditing
-            ? 'Save Changes'
-            : 'Create Automation'}
+          {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Automation'}
         </Button>
       </div>
     </form>

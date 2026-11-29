@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { SessionFilesRepository } from '@/system/db/chat-repo';
 
@@ -35,11 +35,7 @@ export async function GET(
     }
 
     const decodedFilename = decodeURIComponent(filename);
-    const file = await SessionFilesRepository.getFile(
-      sessionId,
-      decodedFilename,
-      auth.userId
-    );
+    const file = await SessionFilesRepository.getFile(sessionId, decodedFilename, auth.userId);
 
     if (!file) {
       return NextResponse.json(

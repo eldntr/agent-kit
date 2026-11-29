@@ -1,25 +1,8 @@
 import React from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ExternalLink,
-  Plus,
-  Zap,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, ExternalLink, Plus, Zap } from 'lucide-react';
 import { useCopyToClipboard } from '../../hooks/useBrowserHooks';
-import type {
-  AutomationTriggerResult,
-  ModelCatalogItem,
-} from '../../../shared';
-import {
-  AlertBanner,
-  Button,
-  ConfirmDialog,
-  EmptyState,
-  FieldLabel,
-  Input,
-  Modal,
-} from '../../ui';
+import type { AutomationTriggerResult, ModelCatalogItem } from '../../../shared';
+import { AlertBanner, Button, ConfirmDialog, EmptyState, FieldLabel, Input, Modal } from '../../ui';
 import AutomationCard from './AutomationCard';
 import AutomationForm from './AutomationForm';
 import { useAutomations } from './useAutomations';
@@ -35,11 +18,7 @@ function AutomationTestResult({
   const isError = Boolean(result.error);
 
   return (
-    <div
-      className={`${styles.resultBox} ${
-        isError ? styles.resultBoxErr : styles.resultBoxOk
-      }`}
-    >
+    <div className={`${styles.resultBox} ${isError ? styles.resultBoxErr : styles.resultBoxOk}`}>
       <div className={styles.resultHeader}>
         <div className={styles.resultTitleGroup}>
           {isError ? (
@@ -52,27 +31,19 @@ function AutomationTestResult({
               isError ? styles.runStatusErr : styles.runStatusOk
             }`}
           >
-            {isError
-              ? 'Execution Failed'
-              : `Executed: ${result.automation || 'Automation'}`}
+            {isError ? 'Execution Failed' : `Executed: ${result.automation || 'Automation'}`}
           </span>
         </div>
 
         {result.session_id && onOpenSession && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onOpenSession(result.session_id!)}
-          >
+          <Button variant="primary" size="sm" onClick={() => onOpenSession(result.session_id!)}>
             <span>Open Chat Session</span>
             <ExternalLink size={12} />
           </Button>
         )}
       </div>
 
-      <pre className={styles.resultPre}>
-        {JSON.stringify(result.result ?? result, null, 2)}
-      </pre>
+      <pre className={styles.resultPre}>{JSON.stringify(result.result ?? result, null, 2)}</pre>
     </div>
   );
 }
@@ -128,11 +99,7 @@ export default function AutomationsModal({
                 title="No automations configured"
                 description="Create your first webhook endpoint or schedule for external apps and automated workflows."
                 action={
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={auto.openCreate}
-                  >
+                  <Button variant="primary" size="sm" onClick={auto.openCreate}>
                     <Plus size={13} /> Create Automation
                   </Button>
                 }
@@ -191,9 +158,7 @@ export default function AutomationsModal({
             defaultModel={defaultModel}
             isEditing={Boolean(auto.editingAuto)}
             isSubmitting={auto.isSubmitting}
-            onChange={(patch) =>
-              auto.setFormValues((prev) => ({ ...prev, ...patch }))
-            }
+            onChange={(patch) => auto.setFormValues((prev) => ({ ...prev, ...patch }))}
             onRefreshModels={onRefreshModels}
             onCancel={() => auto.setView('list')}
             onSubmit={auto.saveForm}

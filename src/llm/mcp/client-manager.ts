@@ -16,9 +16,7 @@ export interface MCPToolEntry {
 let _cachedSystemTools: MCPToolEntry[] | null = null;
 let _lastCacheTime = 0;
 
-export async function connectMcpClient(
-  serverConfig: Record<string, any>
-): Promise<Client> {
+export async function connectMcpClient(serverConfig: Record<string, any>): Promise<Client> {
   const client = new Client(
     {
       name: appConfig.mcp.clientName,
@@ -35,9 +33,7 @@ export async function connectMcpClient(
     Object.keys(serverConfig.headers).length > 0
       ? (serverConfig.headers as Record<string, string>)
       : undefined;
-  const transportOptions = customHeaders
-    ? { requestInit: { headers: customHeaders } }
-    : undefined;
+  const transportOptions = customHeaders ? { requestInit: { headers: customHeaders } } : undefined;
 
   if (transportType === 'streamable_http' || transportType === 'http') {
     const transport = new StreamableHTTPClientTransport(url, transportOptions);

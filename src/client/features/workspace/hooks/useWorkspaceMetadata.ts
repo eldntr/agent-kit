@@ -16,11 +16,9 @@ export function useWorkspaceMetadata(
   userHydrated: boolean,
   fetchDbSessions: (signal?: AbortSignal) => Promise<void>
 ) {
-  const [mcpData, setMcpData] =
-    useState<McpToolsStatusResponse>(EMPTY_MCP_STATUS);
+  const [mcpData, setMcpData] = useState<McpToolsStatusResponse>(EMPTY_MCP_STATUS);
   const [availableSkills, setAvailableSkills] = useState<SkillItem[]>([]);
-  const [availableModels, setAvailableModels] =
-    useState<ModelCatalogItem[]>(FALLBACK_MODELS);
+  const [availableModels, setAvailableModels] = useState<ModelCatalogItem[]>(FALLBACK_MODELS);
   const [serverDefaultModel, setServerDefaultModel] = useState(DEFAULT_MODEL_ID);
   const [automationsCount, setAutomationsCount] = useState(0);
 

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { PromptsRepository } from '@/system/db/catalog-repo';
 
 export async function GET(req: NextRequest) {
@@ -12,10 +12,7 @@ export async function GET(req: NextRequest) {
       content,
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to fetch prompt' },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: err?.message || 'Failed to fetch prompt' }, { status: 404 });
   }
 }
 
@@ -38,10 +35,6 @@ export async function POST(req: NextRequest) {
       message: 'Prompt berhasil disimpan',
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to save prompt' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: err?.message || 'Failed to save prompt' }, { status: 500 });
   }
 }
-

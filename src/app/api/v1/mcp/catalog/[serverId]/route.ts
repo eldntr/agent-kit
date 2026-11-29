@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { MCPServerRepository } from '@/system/db/catalog-repo';
 
-export async function DELETE(
-  req: NextRequest,
-  context: { params: Promise<{ serverId: string }> }
-) {
+export async function DELETE(req: NextRequest, context: { params: Promise<{ serverId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {

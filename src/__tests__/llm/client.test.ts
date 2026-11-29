@@ -5,10 +5,7 @@ import { getDefaultModelId } from '../../llm/client';
 describe('llm client default model resolution', () => {
   it('defaults to deepseek/deepseek-chat when env is empty or whitespace', () => {
     assert.equal(getDefaultModelId({}), 'deepseek/deepseek-chat');
-    assert.equal(
-      getDefaultModelId({ OPENROUTER_MODEL: '   ' }),
-      'deepseek/deepseek-chat'
-    );
+    assert.equal(getDefaultModelId({ OPENROUTER_MODEL: '   ' }), 'deepseek/deepseek-chat');
   });
 
   it('uses explicit trimmed OPENROUTER_MODEL override', () => {

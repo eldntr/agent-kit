@@ -1,17 +1,9 @@
 import React from 'react';
 import { Cpu, KeyRound, Save, Server, Sliders, Sparkles } from 'lucide-react';
-import type {
-  McpToolsStatusResponse,
-  ModelCatalogItem,
-  UserSettings,
-} from '../../../shared';
+import type { McpToolsStatusResponse, ModelCatalogItem, UserSettings } from '../../../shared';
 import { AlertBanner, Button, Modal, Tabs, type TabOption } from '../../ui';
 import AccessAndMemoryTab from './AccessAndMemoryTab';
-import {
-  McpEcosystemTab,
-  ModelSettingsTab,
-  PromptSettingsTab,
-} from './SettingsTabs';
+import { McpEcosystemTab, ModelSettingsTab, PromptSettingsTab } from './SettingsTabs';
 import { type SettingsTab, useSettingsForm } from './useSettingsForm';
 
 interface SettingsModalProps {
@@ -61,11 +53,7 @@ export default function SettingsModal({
       icon={<Sliders size={16} />}
       size="md"
       subHeader={
-        <Tabs
-          items={SETTINGS_TABS}
-          activeId={form.activeTab}
-          onChange={form.setActiveTab}
-        />
+        <Tabs items={SETTINGS_TABS} activeId={form.activeTab} onChange={form.setActiveTab} />
       }
       footer={
         <>
@@ -79,10 +67,7 @@ export default function SettingsModal({
       }
     >
       {form.statusBanner && (
-        <AlertBanner
-          variant={form.statusBanner.variant}
-          message={form.statusBanner.message}
-        />
+        <AlertBanner variant={form.statusBanner.variant} message={form.statusBanner.message} />
       )}
 
       {form.activeTab === 'model' && (
@@ -114,9 +99,7 @@ export default function SettingsModal({
         />
       )}
 
-      {form.activeTab === 'access' && (
-        <AccessAndMemoryTab activeUserId={activeUserId} />
-      )}
+      {form.activeTab === 'access' && <AccessAndMemoryTab activeUserId={activeUserId} />}
 
       {form.activeTab === 'mcp' && (
         <McpEcosystemTab

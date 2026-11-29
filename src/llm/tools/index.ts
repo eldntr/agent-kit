@@ -7,21 +7,14 @@
  * 5. `serp_search`: Real-time web & news search via SERP engine.
  * 6. `delegate_subagent`: Bounded single-level sub-agent delegation (`depth === 0` only).
  */
-import {
-  applyToolOverrides,
-  getBuiltInToolsConfig,
-} from '../../system/config/app-manifest';
+import { applyToolOverrides, getBuiltInToolsConfig } from '../../system/config/app-manifest';
 import { buildMemoryTools } from './memory-tools';
 import { buildSandboxTools } from './sandbox-tools';
 import { buildSearchTools } from './search-tools';
 import { buildSkillTools } from './skill-tools';
 import { buildSubagentTools } from './subagent-tools';
 import { buildTodoTools } from './todo-tools';
-import type {
-  AgentToolDefinition,
-  BuildSessionToolsOptions,
-  ToolContext,
-} from './types';
+import type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext } from './types';
 
 export type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext };
 

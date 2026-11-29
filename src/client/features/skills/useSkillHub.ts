@@ -69,8 +69,7 @@ export function useSkillHub({
     (list: SkillItem[]) => {
       const q = searchFilter.trim().toLowerCase();
       return list.filter((item) => {
-        const matchesCat =
-          categoryFilter === 'all' || item.category === categoryFilter;
+        const matchesCat = categoryFilter === 'all' || item.category === categoryFilter;
         const matchesSearch =
           !q ||
           item.title.toLowerCase().includes(q) ||
@@ -132,11 +131,7 @@ export function useSkillHub({
   const saveSkill = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (
-      !formValues.name.trim() ||
-      !formValues.title.trim() ||
-      !formValues.content.trim()
-    ) {
+    if (!formValues.name.trim() || !formValues.title.trim() || !formValues.content.trim()) {
       setErrorMsg('Skill title, slug ID, and SOP content are required.');
       return;
     }

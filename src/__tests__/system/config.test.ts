@@ -103,10 +103,7 @@ describe('runtime config loader', () => {
         DEFAULT_TEMPERATURE: '0.2',
       });
       assert.equal(envPrecedence.llm.openrouterBaseUrl, 'https://env-llm.local/v1');
-      assert.equal(
-        envPrecedence.llm.openrouterReferer,
-        'https://env-referer.local'
-      );
+      assert.equal(envPrecedence.llm.openrouterReferer, 'https://env-referer.local');
       assert.equal(envPrecedence.agent.maxContextMessages, 12);
       assert.equal(envPrecedence.agent.defaultTemperature, 0.2);
     } finally {

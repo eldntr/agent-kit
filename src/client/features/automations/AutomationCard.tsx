@@ -1,16 +1,5 @@
 import React from 'react';
-import {
-  Check,
-  Clock,
-  Code2,
-  Copy,
-  Cpu,
-  Edit2,
-  History,
-  Play,
-  Shield,
-  Trash2,
-} from 'lucide-react';
+import { Check, Clock, Code2, Copy, Cpu, Edit2, History, Play, Shield, Trash2 } from 'lucide-react';
 import type { AutomationItem } from '../../../shared';
 import { Badge, Button } from '../../ui';
 import { formatShortModelName } from '../models/models';
@@ -58,8 +47,7 @@ export default function AutomationCard({
   const urlCopied = copiedKey === `url-${automation.id}`;
   const curlCopied = copiedKey === `curl-${automation.id}`;
 
-  const { runsOpen, runsLoading, runsError, runs, toggleRuns } =
-    useAutomationRuns(automation.id);
+  const { runsOpen, runsLoading, runsError, runs, toggleRuns } = useAutomationRuns(automation.id);
 
   return (
     <div className={styles.card}>
@@ -67,10 +55,7 @@ export default function AutomationCard({
         <div className={styles.cardInfo}>
           <div className={styles.titleRow}>
             <h4 className={styles.cardTitle}>{automation.name}</h4>
-            <Badge
-              tone={automation.is_active ? 'emerald' : 'rose'}
-              mono
-            >
+            <Badge tone={automation.is_active ? 'emerald' : 'rose'} mono>
               {automation.is_active ? 'Active' : 'Inactive'}
             </Badge>
             <Badge tone="info" mono>
@@ -89,27 +74,17 @@ export default function AutomationCard({
               {automation.require_approval ? 'HITL: On' : 'HITL: Off'}
             </Badge>
             {automation.schedule_cron && (
-              <Badge
-                tone="info"
-                mono
-                title={`Scheduled cron: ${automation.schedule_cron}`}
-              >
+              <Badge tone="info" mono title={`Scheduled cron: ${automation.schedule_cron}`}>
                 <Clock size={10} />
                 {automation.schedule_cron}
               </Badge>
             )}
-            <Badge
-              tone="neutral"
-              mono
-              title={automation.model || 'Default workspace model'}
-            >
+            <Badge tone="neutral" mono title={automation.model || 'Default workspace model'}>
               <Cpu size={10} />
               {formatShortModelName(automation.model)}
             </Badge>
           </div>
-          <p className={styles.cardDesc}>
-            {automation.description || 'No description'}
-          </p>
+          <p className={styles.cardDesc}>{automation.description || 'No description'}</p>
         </div>
 
         <div className={styles.actionGroup}>
@@ -147,11 +122,7 @@ export default function AutomationCard({
             size="sm"
             onClick={() => onCopy(triggerUrl, `url-${automation.id}`)}
           >
-            {urlCopied ? (
-              <Check size={12} className={styles.iconEmerald} />
-            ) : (
-              <Copy size={12} />
-            )}
+            {urlCopied ? <Check size={12} className={styles.iconEmerald} /> : <Copy size={12} />}
             <span>{urlCopied ? 'Copied' : 'Copy URL'}</span>
           </Button>
 
@@ -161,11 +132,7 @@ export default function AutomationCard({
             onClick={() => onCopy(curlSnippet, `curl-${automation.id}`)}
             title="Copy cURL snippet"
           >
-            {curlCopied ? (
-              <Check size={12} className={styles.iconEmerald} />
-            ) : (
-              <Code2 size={12} />
-            )}
+            {curlCopied ? <Check size={12} className={styles.iconEmerald} /> : <Code2 size={12} />}
             <span>cURL</span>
           </Button>
         </div>
@@ -174,10 +141,7 @@ export default function AutomationCard({
       <div className={styles.cardStatsBar}>
         <div className={styles.statsGroup}>
           <span>
-            Runs:{' '}
-            <strong className={styles.statStrong}>
-              {automation.execution_count || 0}x
-            </strong>
+            Runs: <strong className={styles.statStrong}>{automation.execution_count || 0}x</strong>
           </span>
           {automation.last_executed_at && (
             <span>
@@ -237,22 +201,18 @@ export default function AutomationCard({
                         run.status === 'error'
                           ? styles.runStatusErr
                           : run.status === 'skipped'
-                          ? styles.runStatusSkipped
-                          : styles.runStatusOk
+                            ? styles.runStatusSkipped
+                            : styles.runStatusOk
                       }
                     >
                       {run.status.toUpperCase()}
                     </strong>
                     {run.decision && <code>[{run.decision}]</code>}
-                    <span className={styles.runPreview}>
-                      {run.prompt_preview.slice(0, 60)}
-                    </span>
+                    <span className={styles.runPreview}>{run.prompt_preview.slice(0, 60)}</span>
                   </div>
                   <div className={styles.runMeta}>
                     {run.duration_ms}ms
-                    {run.usage
-                      ? ` · ${run.usage.total_tokens.toLocaleString()} tok`
-                      : ''}
+                    {run.usage ? ` · ${run.usage.total_tokens.toLocaleString()} tok` : ''}
                     {` · ${new Date(run.created_at).toLocaleTimeString()}`}
                   </div>
                 </div>

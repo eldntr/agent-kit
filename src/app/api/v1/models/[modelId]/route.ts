@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ModelRepository } from '@/system/db/catalog-repo';
 
-export async function DELETE(
-  req: NextRequest,
-  context: { params: Promise<{ modelId: string }> }
-) {
+export async function DELETE(req: NextRequest, context: { params: Promise<{ modelId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -28,8 +25,7 @@ export async function DELETE(
       message: `Deleted model '${decoded}'`,
     });
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : 'Failed to delete model';
+    const message = err instanceof Error ? err.message : 'Failed to delete model';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

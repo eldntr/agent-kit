@@ -1,10 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { mcpApi } from '../../api';
-import type {
-  CustomMcpServer,
-  McpServerBase,
-  McpVerifyResult,
-} from '../../../shared';
+import type { CustomMcpServer, McpServerBase, McpVerifyResult } from '../../../shared';
 import type { AddMcpFormValues } from './AddMcpFormTab';
 
 export type McpHubTab = 'catalog' | 'private' | 'add';
@@ -85,10 +81,7 @@ export function useMcpHub({ isOpen, onSaveCustomMcp }: UseMcpHubOptions) {
     } catch (err) {
       setVerifyResult({
         status: 'error',
-        message:
-          err instanceof Error
-            ? `Connection failed: ${err.message}`
-            : 'Connection failed',
+        message: err instanceof Error ? `Connection failed: ${err.message}` : 'Connection failed',
       });
     } finally {
       setIsVerifying(false);

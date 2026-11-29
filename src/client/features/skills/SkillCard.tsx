@@ -61,9 +61,7 @@ export default function SkillCard({
             )}
           </div>
 
-          {skill.description && (
-            <p className={styles.cardDesc}>{skill.description}</p>
-          )}
+          {skill.description && <p className={styles.cardDesc}>{skill.description}</p>}
         </div>
 
         <div className={styles.cardActions}>
@@ -122,17 +120,11 @@ export default function SkillCard({
             </span>
           ))}
           {(skill.triggers || []).length > 6 && (
-            <span className={styles.triggerLabel}>
-              +{skill.triggers.length - 6} more
-            </span>
+            <span className={styles.triggerLabel}>+{skill.triggers.length - 6} more</span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => onToggleExpand(skill.id)}
-          className={styles.expandBtn}
-        >
+        <button type="button" onClick={() => onToggleExpand(skill.id)} className={styles.expandBtn}>
           <span>{isExpanded ? 'Hide SOP' : 'View SOP'}</span>
           {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         </button>

@@ -38,10 +38,7 @@ describe('app-manifest YAML loader', () => {
   it('normalizes storage prefixes and builds storage keys cleanly', () => {
     assert.equal(normalizeStoragePrefix('My-Custom Brand!'), 'my_custom_brand');
     assert.equal(normalizeStoragePrefix('___'), 'decision_agent');
-    assert.equal(
-      buildStorageKey('My-App', 'user_id'),
-      'my_app_user_id'
-    );
+    assert.equal(buildStorageKey('My-App', 'user_id'), 'my_app_user_id');
   });
 
   it('loads repository config/app.yaml with env placeholder overrides', () => {
@@ -108,10 +105,7 @@ describe('app-manifest YAML loader', () => {
       assert.equal(app.url, 'https://custom.example.com');
       assert.equal(defaults.llm.baseUrl, 'https://gateway.local/v1');
       assert.equal(defaults.llm.defaultModel, 'anthropic/claude-sonnet-4');
-      assert.equal(
-        defaults.llm.verifyTimeoutMs,
-        DEFAULT_APP_RUNTIME_DEFAULTS.llm.verifyTimeoutMs
-      );
+      assert.equal(defaults.llm.verifyTimeoutMs, DEFAULT_APP_RUNTIME_DEFAULTS.llm.verifyTimeoutMs);
       assert.equal(defaults.llm.maxModelIdLength, 200);
       assert.equal(defaults.sandbox.defaultRuntime, 'python');
       assert.equal(defaults.sandbox.timeoutMs, 20000);
@@ -244,23 +238,11 @@ describe('app-manifest YAML loader', () => {
 
     assert.equal(overridden.length, 1);
     assert.equal(overridden[0].name, 'activate_skill');
-    assert.equal(
-      overridden[0].description,
-      'Custom SOP loader for general research.'
-    );
-    assert.equal(
-      overridden[0].parameters.properties.skill_name?.description,
-      'Research SOP slug.'
-    );
-    assert.equal(
-      overridden[0].parameters.properties.skill_name?.type,
-      'string'
-    );
+    assert.equal(overridden[0].description, 'Custom SOP loader for general research.');
+    assert.equal(overridden[0].parameters.properties.skill_name?.description, 'Research SOP slug.');
+    assert.equal(overridden[0].parameters.properties.skill_name?.type, 'string');
     assert.deepEqual(overridden[0].parameters.required, ['skill_name']);
-    assert.equal(
-      'nonexistent_param' in overridden[0].parameters.properties,
-      false
-    );
+    assert.equal('nonexistent_param' in overridden[0].parameters.properties, false);
 
     // Original inputs must remain unmutated
     assert.equal(baseTools[0].description, 'Default skill description');
@@ -281,11 +263,7 @@ describe('app-manifest YAML loader', () => {
 
       fs.writeFileSync(
         path.join(tmpDir, 'tools.yml'),
-        [
-          'activate_skill:',
-          '  enabled: false',
-          '  description: Disabled in test',
-        ].join('\n')
+        ['activate_skill:', '  enabled: false', '  description: Disabled in test'].join('\n')
       );
       const loaded = loadBuiltInToolsConfig(tmpDir, {});
       assert.equal(loaded.activate_skill?.enabled, false);

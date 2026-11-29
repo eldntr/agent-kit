@@ -1,27 +1,11 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  ArrowUp,
-  AtSign,
-  ChevronDown,
-  Cpu,
-  Paperclip,
-  Plus,
-  Square,
-  X,
-} from 'lucide-react';
+import type React from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { ArrowUp, AtSign, ChevronDown, Cpu, Paperclip, Plus, Square, X } from 'lucide-react';
 import { useClickOutside } from '../../../hooks/useBrowserHooks';
-import type {
-  ChatAttachment,
-  ModelCatalogItem,
-  SkillItem,
-} from '../../../../shared';
+import type { ChatAttachment, ModelCatalogItem, SkillItem } from '../../../../shared';
 import { DEFAULT_MODEL_ID, formatShortModelName } from '../../models/models';
 import { useChatAttachments } from '../hooks/useChatAttachments';
-import {
-  MentionedSkillChips,
-  QuickActionsMenu,
-  SkillMentionPopover,
-} from './ChatInputMenus';
+import { MentionedSkillChips, QuickActionsMenu, SkillMentionPopover } from './ChatInputMenus';
 import ModelSelectorPopover from './ModelSelectorPopover';
 import { useSkillMention } from './useSkillMention';
 import styles from './chat-input.module.css';
@@ -61,13 +45,8 @@ export default function ChatInput({
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
 
-  const {
-    attachments,
-    attachError,
-    handleFilesSelected,
-    removeAttachment,
-    consumeAttachments,
-  } = useChatAttachments();
+  const { attachments, attachError, handleFilesSelected, removeAttachment, consumeAttachments } =
+    useChatAttachments();
 
   const {
     mentionState,
@@ -90,10 +69,7 @@ export default function ChatInput({
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(
-        textareaRef.current.scrollHeight,
-        180
-      )}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
     }
   }, [input]);
 
@@ -136,9 +112,7 @@ export default function ChatInput({
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex(
-          (prev) => (prev - 1 + filteredSkills.length) % filteredSkills.length
-        );
+        setSelectedIndex((prev) => (prev - 1 + filteredSkills.length) % filteredSkills.length);
         return;
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
@@ -162,8 +136,7 @@ export default function ChatInput({
     }
   };
 
-  const canSend =
-    (Boolean(input.trim()) || attachments.length > 0) && !isLoading;
+  const canSend = (Boolean(input.trim()) || attachments.length > 0) && !isLoading;
   const effectiveModel = selectedModel.trim() || DEFAULT_MODEL_ID;
 
   return (
@@ -230,10 +203,7 @@ export default function ChatInput({
         />
       )}
 
-      <MentionedSkillChips
-        skills={mentionedSkills}
-        onRemoveSkill={removeMentionedSkill}
-      />
+      <MentionedSkillChips skills={mentionedSkills} onRemoveSkill={removeMentionedSkill} />
 
       {attachments.length > 0 && (
         <div className={styles.attachmentList}>
@@ -254,9 +224,7 @@ export default function ChatInput({
         </div>
       )}
 
-      {attachError && (
-        <div className={styles.attachmentError}>{attachError}</div>
-      )}
+      {attachError && <div className={styles.attachmentError}>{attachError}</div>}
 
       <input
         ref={fileInputRef}
@@ -277,9 +245,7 @@ export default function ChatInput({
             setIsModelMenuOpen(false);
             closeMention();
           }}
-          className={`${styles.plusBtn} ${
-            isPlusMenuOpen ? styles.plusBtnOpen : ''
-          }`.trim()}
+          className={`${styles.plusBtn} ${isPlusMenuOpen ? styles.plusBtnOpen : ''}`.trim()}
         >
           <Plus size={16} />
         </button>
@@ -314,9 +280,7 @@ export default function ChatInput({
               setIsModelMenuOpen(false);
               triggerAtSign();
             }}
-            className={`${styles.atBtn} ${
-              mentionState.isOpen ? styles.atBtnActive : ''
-            }`.trim()}
+            className={`${styles.atBtn} ${mentionState.isOpen ? styles.atBtnActive : ''}`.trim()}
           >
             <AtSign size={15} />
           </button>
@@ -364,15 +328,11 @@ export default function ChatInput({
             }`.trim()}
           >
             <Cpu size={12} />
-            <span className={styles.modelTriggerName}>
-              {formatShortModelName(effectiveModel)}
-            </span>
+            <span className={styles.modelTriggerName}>{formatShortModelName(effectiveModel)}</span>
             <ChevronDown size={11} />
           </button>
 
-          <span className={styles.metaHint}>
-            Enter to send · Shift+Enter for newline
-          </span>
+          <span className={styles.metaHint}>Enter to send · Shift+Enter for newline</span>
         </div>
       )}
     </div>

@@ -37,8 +37,7 @@ export function useLocalStorage<T>(
   const setStoredValue = useCallback(
     (next: T | ((prev: T) => T)) => {
       setValue((prev) => {
-        const resolved =
-          typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
+        const resolved = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
         writeLocalStorageJson(key, resolved);
         return resolved;
       });

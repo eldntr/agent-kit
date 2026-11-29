@@ -8,10 +8,7 @@ interface MentionedSkillChipsProps {
   onRemoveSkill: (skillName: string) => void;
 }
 
-export function MentionedSkillChips({
-  skills,
-  onRemoveSkill,
-}: MentionedSkillChipsProps) {
+export function MentionedSkillChips({ skills, onRemoveSkill }: MentionedSkillChipsProps) {
   if (skills.length === 0) return null;
 
   return (
@@ -62,10 +59,7 @@ export function QuickActionsMenu({
           onClick={() => onSelectSkill(skill)}
           className={styles.menuItemBtn}
         >
-          <Sparkles
-            size={13}
-            style={{ color: 'var(--accent-emerald-text)', flexShrink: 0 }}
-          />
+          <Sparkles size={13} style={{ color: 'var(--accent-emerald-text)', flexShrink: 0 }} />
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span
               style={{
@@ -104,22 +98,14 @@ export function QuickActionsMenu({
       <div className={styles.menuDivider} />
 
       {onOpenSkills && (
-        <button
-          type="button"
-          onClick={onOpenSkills}
-          className={styles.menuItemBtn}
-        >
+        <button type="button" onClick={onOpenSkills} className={styles.menuItemBtn}>
           <BookOpen size={14} style={{ color: 'var(--accent-emerald-text)' }} />
           <span>Skill Hub &amp; Studio</span>
         </button>
       )}
 
       {onOpenMCP && (
-        <button
-          type="button"
-          onClick={onOpenMCP}
-          className={styles.menuItemBtn}
-        >
+        <button type="button" onClick={onOpenMCP} className={styles.menuItemBtn}>
           <Cpu size={14} style={{ color: 'var(--text-secondary)' }} />
           <span>Manage MCP Connectors</span>
         </button>
@@ -175,9 +161,7 @@ export function SkillMentionPopover({
                 <div className={styles.mentionItemTop}>
                   <code className={styles.mentionSlug}>@{skill.name}</code>
                   <span className={styles.mentionName}>{skill.title}</span>
-                  <span className={styles.mentionCatBadge}>
-                    {skill.category || 'general'}
-                  </span>
+                  <span className={styles.mentionCatBadge}>{skill.category || 'general'}</span>
                 </div>
                 {skill.description && (
                   <span className={styles.mentionDesc}>{skill.description}</span>
@@ -189,11 +173,7 @@ export function SkillMentionPopover({
       </div>
 
       {onOpenSkills && (
-        <button
-          type="button"
-          onClick={onOpenSkills}
-          className={styles.popoverFooterBtn}
-        >
+        <button type="button" onClick={onOpenSkills} className={styles.popoverFooterBtn}>
           <Plus size={13} /> Open Skill Hub
         </button>
       )}

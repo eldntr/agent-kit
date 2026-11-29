@@ -1,13 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import {
-  AlertCircle,
-  BookmarkPlus,
-  Check,
-  CheckCircle2,
-  Cpu,
-  Play,
-  Trash2,
-} from 'lucide-react';
+import type React from 'react';
+import { useState, useMemo } from 'react';
+import { AlertCircle, BookmarkPlus, Check, CheckCircle2, Cpu, Play, Trash2 } from 'lucide-react';
 import { useModelActions } from '../../models/useModelActions';
 import type { ModelCatalogItem } from '../../../../shared';
 import styles from './chat-input.module.css';
@@ -149,9 +142,7 @@ export default function ModelSelectorPopover({
         {verifyResult && (
           <div
             className={`${styles.modelVerifyStatus} ${
-              verifyResult.status === 'online'
-                ? styles.modelVerifyOnline
-                : styles.modelVerifyError
+              verifyResult.status === 'online' ? styles.modelVerifyOnline : styles.modelVerifyError
             }`}
           >
             {verifyResult.status === 'online' ? (
@@ -161,9 +152,7 @@ export default function ModelSelectorPopover({
             )}
             <span>
               {verifyResult.message}
-              {verifyResult.reply_preview
-                ? ` — "${verifyResult.reply_preview}"`
-                : ''}
+              {verifyResult.reply_preview ? ` — "${verifyResult.reply_preview}"` : ''}
             </span>
           </div>
         )}
@@ -195,9 +184,7 @@ export default function ModelSelectorPopover({
                   className={styles.modelOptionBtn}
                 >
                   <div className={styles.modelOptionTop}>
-                    <span className={styles.modelOptionLabel}>
-                      {item.label}
-                    </span>
+                    <span className={styles.modelOptionLabel}>{item.label}</span>
                     <span className={styles.mentionCatBadge}>OR</span>
                     {isSelected && (
                       <Check

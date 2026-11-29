@@ -1,9 +1,7 @@
 import { ServicesRepository } from '../../system/db/catalog-repo';
 import type { AgentToolDefinition, BuildSessionToolsOptions } from './types';
 
-export function buildSearchTools(
-  options?: BuildSessionToolsOptions
-): AgentToolDefinition[] {
+export function buildSearchTools(options?: BuildSessionToolsOptions): AgentToolDefinition[] {
   return [
     {
       name: 'serp_search',
@@ -49,13 +47,11 @@ export function buildSearchTools(
             return `SERP HTTP ${res.status}: ${res.statusText}`;
           }
           const data = await res.json();
-          const results = (data.results || [])
-            .slice(0, maxRes)
-            .map((r: any) => ({
-              title: r.title,
-              url: r.url,
-              snippet: r.content || r.snippet,
-            }));
+          const results = (data.results || []).slice(0, maxRes).map((r: any) => ({
+            title: r.title,
+            url: r.url,
+            snippet: r.content || r.snippet,
+          }));
           return JSON.stringify({ query, results });
         } catch (err: any) {
           return JSON.stringify({

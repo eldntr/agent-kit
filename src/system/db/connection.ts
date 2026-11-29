@@ -1,4 +1,4 @@
-import { MongoClient, Db } from 'mongodb';
+import { MongoClient, type Db } from 'mongodb';
 import { appConfig } from '../config/env';
 import { seedInitialData } from './seed';
 

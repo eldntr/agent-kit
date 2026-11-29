@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { executeAutomationRun } from '@/system/automations/executor';
 import { AutomationRepository } from '@/system/db/automation-repo';
@@ -6,10 +6,7 @@ import { AutomationRepository } from '@/system/db/automation-repo';
 export const maxDuration = 180;
 export const dynamic = 'force-dynamic';
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const startTime = Date.now();
   try {
     const { id } = await params;
@@ -21,10 +18,7 @@ export async function POST(
 
     const auto = await AutomationRepository.getAutomation(id, auth.userId);
     if (!auto) {
-      return NextResponse.json(
-        { error: `Automation '${id}' tidak ditemukan` },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: `Automation '${id}' tidak ditemukan` }, { status: 404 });
     }
 
     if (!auto.is_active) {
@@ -42,8 +36,7 @@ export async function POST(
       body.text ||
       'Jalankan evaluasi dan analisis terkini sesuai instruksi otomasi.';
 
-    const triggerSource =
-      body.trigger_source === 'manual' ? 'manual' : 'webhook';
+    const triggerSource = body.trigger_source === 'manual' ? 'manual' : 'webhook';
 
     const result = await executeAutomationRun({
       automation: auto,

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import styles from './ui.module.css';
 
 export type BadgeTone = 'neutral' | 'emerald' | 'amber' | 'rose' | 'info';

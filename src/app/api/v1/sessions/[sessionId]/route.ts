@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
 
-export async function GET(
-  req: NextRequest,
-  context: { params: Promise<{ sessionId: string }> }
-) {
+export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -35,10 +32,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  req: NextRequest,
-  context: { params: Promise<{ sessionId: string }> }
-) {
+export async function PATCH(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -60,10 +54,7 @@ export async function PATCH(
     if (typeof body.model === 'string') {
       const cleanModel = body.model.trim();
       if (!cleanModel || /\s/.test(cleanModel)) {
-        return NextResponse.json(
-          { error: 'Invalid model ID format' },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: 'Invalid model ID format' }, { status: 400 });
       }
       patch.model = cleanModel;
     }
@@ -105,10 +96,7 @@ export async function DELETE(
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }
 
-    const deleted = await ChatSessionRepository.deleteSession(
-      sessionId,
-      auth.userId
-    );
+    const deleted = await ChatSessionRepository.deleteSession(sessionId, auth.userId);
     if (!deleted) {
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }

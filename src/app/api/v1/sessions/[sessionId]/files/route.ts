@@ -1,12 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { SessionFilesRepository } from '@/system/db/chat-repo';
 import { syncFileToSandbox } from '@/system/sandbox/runner';
 
-export async function GET(
-  req: NextRequest,
-  context: { params: Promise<{ sessionId: string }> }
-) {
+export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -33,10 +30,7 @@ export async function GET(
   }
 }
 
-export async function POST(
-  req: NextRequest,
-  context: { params: Promise<{ sessionId: string }> }
-) {
+export async function POST(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   try {
     const { sessionId } = await context.params;
     const body = await req.json();
@@ -64,13 +58,7 @@ export async function POST(
     });
 
     if (encoding === 'utf8') {
-      await syncFileToSandbox(
-        sessionId,
-        saved.filename,
-        saved.content,
-        auth.userId,
-        'data'
-      );
+      await syncFileToSandbox(sessionId, saved.filename, saved.content, auth.userId, 'data');
     }
 
     return NextResponse.json({

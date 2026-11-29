@@ -1,28 +1,15 @@
-import React, { useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  FileJson,
-} from 'lucide-react';
+import type React from 'react';
+import { useState } from 'react';
+import { Check, ChevronDown, ChevronUp, Copy, FileJson } from 'lucide-react';
 import { useCopyToClipboard } from '../../../hooks/useBrowserHooks';
 import styles from './chat.module.css';
 
 function formatPrimitiveValue(val: unknown): React.ReactNode {
   if (val === null) {
-    return (
-      <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>
-        null
-      </span>
-    );
+    return <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>null</span>;
   }
   if (val === undefined) {
-    return (
-      <span style={{ color: 'var(--text-faint)', fontStyle: 'italic' }}>
-        undefined
-      </span>
-    );
+    return <span style={{ color: 'var(--text-faint)', fontStyle: 'italic' }}>undefined</span>;
   }
   if (typeof val === 'boolean') {
     return (
@@ -63,11 +50,7 @@ function formatPrimitiveValue(val: unknown): React.ReactNode {
         </a>
       );
     }
-    return (
-      <span style={{ color: 'var(--text-primary)', wordBreak: 'break-word' }}>
-        {val}
-      </span>
-    );
+    return <span style={{ color: 'var(--text-primary)', wordBreak: 'break-word' }}>{val}</span>;
   }
   return <span style={{ color: 'var(--text-secondary)' }}>{String(val)}</span>;
 }
@@ -155,11 +138,7 @@ interface UniversalJsonCardProps {
   title?: string;
 }
 
-export default function UniversalJsonCard({
-  data,
-  rawJson,
-  title,
-}: UniversalJsonCardProps) {
+export default function UniversalJsonCard({ data, rawJson, title }: UniversalJsonCardProps) {
   const { copiedKey, copy } = useCopyToClipboard(2000);
   const [viewMode, setViewMode] = useState<'formatted' | 'raw'>('formatted');
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -171,8 +150,8 @@ export default function UniversalJsonCard({
   const countLabel = Array.isArray(data)
     ? `${data.length} item${data.length === 1 ? '' : 's'}`
     : typeof data === 'object' && data !== null
-    ? `${Object.keys(data).length} keys`
-    : typeof data;
+      ? `${Object.keys(data).length} keys`
+      : typeof data;
 
   const headerTitle = title || (statusLabel ? 'Structured Output' : 'JSON Output');
 

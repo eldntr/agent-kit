@@ -29,9 +29,7 @@ export function useSettingsForm({
     settings.approval_mode || 'side_effects'
   );
   const [fallbackModelsText, setFallbackModelsText] = useState(
-    Array.isArray(settings.fallback_models)
-      ? settings.fallback_models.join(', ')
-      : ''
+    Array.isArray(settings.fallback_models) ? settings.fallback_models.join(', ') : ''
   );
   const [systemPrompt, setSystemPrompt] = useState(settings.system_prompt || '');
   const [defaultPrompt, setDefaultPrompt] = useState('');
@@ -48,14 +46,10 @@ export function useSettingsForm({
   useEffect(() => {
     if (!isOpen) return;
     setModelId(settings.model || DEFAULT_MODEL_ID);
-    setTemperature(
-      typeof settings.temperature === 'number' ? settings.temperature : 0.3
-    );
+    setTemperature(typeof settings.temperature === 'number' ? settings.temperature : 0.3);
     setApprovalMode(settings.approval_mode || 'side_effects');
     setFallbackModelsText(
-      Array.isArray(settings.fallback_models)
-        ? settings.fallback_models.join(', ')
-        : ''
+      Array.isArray(settings.fallback_models) ? settings.fallback_models.join(', ') : ''
     );
     setCustomRules(settings.custom_rules || '');
     if (settings.system_prompt) {

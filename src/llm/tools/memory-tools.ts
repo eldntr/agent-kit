@@ -1,7 +1,4 @@
-import {
-  ChatSessionRepository,
-  UserMemoryRepository,
-} from '../../system/db/chat-repo';
+import { ChatSessionRepository, UserMemoryRepository } from '../../system/db/chat-repo';
 import type { AgentToolDefinition, ToolContext } from './types';
 
 export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
@@ -66,10 +63,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
             memory: [],
           });
         }
-        const updated = await ChatSessionRepository.removeMemoryItem(
-          sid,
-          String(keyword || '')
-        );
+        const updated = await ChatSessionRepository.removeMemoryItem(sid, String(keyword || ''));
         return JSON.stringify({
           type: 'session_memory',
           action: 'forgotten',
@@ -133,11 +127,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         required: ['query'],
       },
       execute: async ({ query }) => {
-        const hits = await UserMemoryRepository.searchMemories(
-          uid,
-          String(query || ''),
-          10
-        );
+        const hits = await UserMemoryRepository.searchMemories(uid, String(query || ''), 10);
         return JSON.stringify({
           query: String(query || ''),
           count: hits.length,
@@ -147,8 +137,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
     },
     {
       name: 'delete_user_memory',
-      description:
-        'Deletes persistent long-term user memory entries by ID or keyword.',
+      description: 'Deletes persistent long-term user memory entries by ID or keyword.',
       parameters: {
         type: 'object',
         properties: {
@@ -160,10 +149,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         required: ['id_or_keyword'],
       },
       execute: async ({ id_or_keyword }) => {
-        const deleted = await UserMemoryRepository.deleteMemory(
-          String(id_or_keyword || ''),
-          uid
-        );
+        const deleted = await UserMemoryRepository.deleteMemory(String(id_or_keyword || ''), uid);
         return JSON.stringify({
           deleted_count: deleted,
         });

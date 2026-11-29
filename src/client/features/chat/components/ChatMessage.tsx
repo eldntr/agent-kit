@@ -54,18 +54,11 @@ export default function ChatMessage({ message, onRegenerate }: ChatMessageProps)
   );
 
   if (isUser) {
-    return (
-      <UserMessageBubble
-        content={message.content}
-        attachments={message.attachments}
-      />
-    );
+    return <UserMessageBubble content={message.content} attachments={message.attachments} />;
   }
 
   const hasThoughts = Boolean(message.thought && message.thought.trim());
-  const hasReasoningBlocks = normalizedBlocks.some(
-    (b) => b.type === 'reasoning_step'
-  );
+  const hasReasoningBlocks = normalizedBlocks.some((b) => b.type === 'reasoning_step');
   const hasAnswer = Boolean(contentStr.trim());
   const isStreaming = Boolean(message.isStreaming);
 
@@ -78,10 +71,7 @@ export default function ChatMessage({ message, onRegenerate }: ChatMessageProps)
 
       <div className={styles.assistantContent}>
         {hasThoughts && !hasReasoningBlocks && (
-          <ThinkingBox
-            content={message.thought}
-            isLive={isStreaming && !hasAnswer}
-          />
+          <ThinkingBox content={message.thought} isLive={isStreaming && !hasAnswer} />
         )}
 
         {normalizedBlocks.length > 0 && (
@@ -144,8 +134,7 @@ export default function ChatMessage({ message, onRegenerate }: ChatMessageProps)
             {message.usage.fallback_used ? ' (fallback)' : ''} ·{' '}
             {message.usage.total_tokens.toLocaleString()} tok (
             {message.usage.prompt_tokens.toLocaleString()} in /{' '}
-            {message.usage.completion_tokens.toLocaleString()} out) ·{' '}
-            {message.usage.duration_ms}ms
+            {message.usage.completion_tokens.toLocaleString()} out) · {message.usage.duration_ms}ms
           </div>
         )}
 

@@ -17,58 +17,56 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   mono?: boolean;
 }
 
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  function Input({ mono = false, className = '', ...rest }, ref) {
-    return (
-      <input
-        ref={ref}
-        className={`${styles.fieldInput} ${
-          mono ? styles.fieldInputMono : ''
-        } ${className}`.trim()}
-        {...rest}
-      />
-    );
-  }
-);
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
+  { mono = false, className = '', ...rest },
+  ref
+) {
+  return (
+    <input
+      ref={ref}
+      className={`${styles.fieldInput} ${mono ? styles.fieldInputMono : ''} ${className}`.trim()}
+      {...rest}
+    />
+  );
+});
 
-export interface TextareaProps
-  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   mono?: boolean;
 }
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  function Textarea({ mono = false, className = '', ...rest }, ref) {
-    return (
-      <textarea
-        ref={ref}
-        className={`${styles.fieldTextarea} ${
-          mono ? styles.fieldTextareaMono : ''
-        } ${className}`.trim()}
-        {...rest}
-      />
-    );
-  }
-);
+export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(
+  { mono = false, className = '', ...rest },
+  ref
+) {
+  return (
+    <textarea
+      ref={ref}
+      className={`${styles.fieldTextarea} ${
+        mono ? styles.fieldTextareaMono : ''
+      } ${className}`.trim()}
+      {...rest}
+    />
+  );
+});
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   mono?: boolean;
 }
 
-export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  function Select({ mono = false, className = '', children, ...rest }, ref) {
-    return (
-      <select
-        ref={ref}
-        className={`${styles.fieldSelect} ${
-          mono ? styles.fieldSelectMono : ''
-        } ${className}`.trim()}
-        {...rest}
-      >
-        {children}
-      </select>
-    );
-  }
-);
+export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(function Select(
+  { mono = false, className = '', children, ...rest },
+  ref
+) {
+  return (
+    <select
+      ref={ref}
+      className={`${styles.fieldSelect} ${mono ? styles.fieldSelectMono : ''} ${className}`.trim()}
+      {...rest}
+    >
+      {children}
+    </select>
+  );
+});
 
 export interface FormFieldProps {
   label?: string;

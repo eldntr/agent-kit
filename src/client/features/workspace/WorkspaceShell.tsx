@@ -16,10 +16,7 @@ export default function WorkspaceShell() {
   return (
     <div className={styles.shell}>
       {ws.isMobile && ws.isSidebarOpen && (
-        <div
-          className={styles.sidebarBackdrop}
-          onClick={() => ws.setMobileDrawerOpen(false)}
-        />
+        <div className={styles.sidebarBackdrop} onClick={() => ws.setMobileDrawerOpen(false)} />
       )}
 
       <Sidebar
@@ -98,9 +95,7 @@ export default function WorkspaceShell() {
                     <ChatMessage
                       key={msg.id}
                       message={msg}
-                      onRegenerate={
-                        prompt ? () => ws.handleSend(prompt) : undefined
-                      }
+                      onRegenerate={prompt ? () => ws.handleSend(prompt) : undefined}
                     />
                   );
                 })}

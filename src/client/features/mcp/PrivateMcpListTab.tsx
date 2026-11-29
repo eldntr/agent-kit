@@ -23,12 +23,8 @@ export default function PrivateMcpListTab({
     <>
       <div className={styles.sectionHeader}>
         <div>
-          <h3 className={styles.sectionTitle}>
-            Private MCP Connectors ({customMcps.length})
-          </h3>
-          <p className={styles.sectionSubtitle}>
-            Stored locally for your workspace sessions
-          </p>
+          <h3 className={styles.sectionTitle}>Private MCP Connectors ({customMcps.length})</h3>
+          <p className={styles.sectionSubtitle}>Stored locally for your workspace sessions</p>
         </div>
         <Button variant="primary" size="sm" onClick={onAddNew}>
           <Plus size={13} /> Add Connector
@@ -53,15 +49,11 @@ export default function PrivateMcpListTab({
             return (
               <div
                 key={mcp.name}
-                className={`${styles.privateRow} ${
-                  isActive ? styles.privateRowActive : ''
-                }`.trim()}
+                className={`${styles.privateRow} ${isActive ? styles.privateRowActive : ''}`.trim()}
               >
                 <div className={styles.privateInfo}>
                   <div className={styles.privateTitleRow}>
-                    <span className={styles.privateTitle}>
-                      {mcp.label || mcp.name}
-                    </span>
+                    <span className={styles.privateTitle}>{mcp.label || mcp.name}</span>
                     <Badge mono>
                       {mcp.is_public ? (
                         <>

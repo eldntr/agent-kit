@@ -23,10 +23,7 @@ export interface ChatStreamRequestPayload {
 
 export const chatApi = {
   listSessions: (signal?: AbortSignal) =>
-    requestJson<{ sessions: BackendSessionSummary[]; total: number }>(
-      '/sessions',
-      { signal }
-    ),
+    requestJson<{ sessions: BackendSessionSummary[]; total: number }>('/sessions', { signal }),
 
   createSession: (payload: { title?: string; id?: string; model?: string }) =>
     requestJson<BackendSessionSummary>('/sessions', {
@@ -34,10 +31,7 @@ export const chatApi = {
       body: JSON.stringify({ ...payload, user_id: getActiveUserId() }),
     }),
 
-  updateSession: (
-    sessionId: string,
-    payload: { model?: string; title?: string }
-  ) =>
+  updateSession: (sessionId: string, payload: { model?: string; title?: string }) =>
     requestJson<{ success: boolean; session: BackendSessionSummary }>(
       `/sessions/${encodeURIComponent(sessionId)}`,
       {

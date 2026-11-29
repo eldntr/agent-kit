@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ApiKeysRepository } from '@/system/db/auth-repo';
 
@@ -16,10 +16,7 @@ export async function GET(req: NextRequest) {
       total: keys.length,
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to list API keys' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: err?.message || 'Failed to list API keys' }, { status: 500 });
   }
 }
 
@@ -33,10 +30,7 @@ export async function POST(req: NextRequest) {
 
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     if (!name) {
-      return NextResponse.json(
-        { error: 'API key name is required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'API key name is required' }, { status: 400 });
     }
 
     const { record, rawKey } = await ApiKeysRepository.createKey({

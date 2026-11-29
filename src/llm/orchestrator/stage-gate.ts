@@ -39,12 +39,7 @@ export function selectSingleStageToolBatch<T extends { name: string }>(
     return { activeBatch: rawCalls, droppedCount: 0 };
   }
   const firstDomain = getToolDomain(rawCalls[0].name);
-  const singleShotDomains = new Set([
-    'plan',
-    'sandbox',
-    'search',
-    'delegate',
-  ]);
+  const singleShotDomains = new Set(['plan', 'sandbox', 'search', 'delegate']);
   const maxPerStage = singleShotDomains.has(firstDomain) ? 1 : 2;
 
   const activeBatch: T[] = [];

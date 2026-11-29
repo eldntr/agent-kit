@@ -36,12 +36,9 @@ export function useWorkspaceShell() {
   const { activeUserId, currentUser, userHydrated, handleAuthSuccess, handleLogout } =
     useWorkspaceAuth();
   const [modal, setModal] = useState<ActiveModal>({ type: 'none' });
-  const openModal = useCallback(
-    (type: Exclude<ActiveModal['type'], 'none' | 'auth'>) => {
-      setModal({ type });
-    },
-    []
-  );
+  const openModal = useCallback((type: Exclude<ActiveModal['type'], 'none' | 'auth'>) => {
+    setModal({ type });
+  }, []);
   const openAuthModal = useCallback((mode: AuthMode) => {
     setModal({ type: 'auth', mode });
   }, []);
@@ -76,15 +73,9 @@ export function useWorkspaceShell() {
     refreshAutomationsCount,
   } = useWorkspaceMetadata(activeUserId, userHydrated, fetchDbSessions);
 
-  const defaultMcpNames = useMemo(
-    () => Object.keys(mcpData.servers || {}),
-    [mcpData.servers]
-  );
+  const defaultMcpNames = useMemo(() => Object.keys(mcpData.servers || {}), [mcpData.servers]);
   const defaultSkillNames = useMemo(
-    () =>
-      availableSkills
-        .filter((s) => s.is_system || s.is_public)
-        .map((s) => s.name),
+    () => availableSkills.filter((s) => s.is_system || s.is_public).map((s) => s.name),
     [availableSkills]
   );
 
@@ -105,8 +96,7 @@ export function useWorkspaceShell() {
   }, [messages]);
 
   const defaultChatModel = userSettings.model || serverDefaultModel;
-  const activeChatModel =
-    activeSession?.model || draftModel || defaultChatModel;
+  const activeChatModel = activeSession?.model || draftModel || defaultChatModel;
 
   const handleSelectChatModel = useCallback(
     (nextModel: string) => {
@@ -170,8 +160,7 @@ export function useWorkspaceShell() {
     userSettings,
   });
 
-  const activeSessionTitle =
-    sessions.find((s) => s.id === activeSessionId)?.title || branding.name;
+  const activeSessionTitle = sessions.find((s) => s.id === activeSessionId)?.title || branding.name;
 
   return {
     isMobile,

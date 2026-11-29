@@ -27,53 +27,48 @@ export function useChatAttachments() {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [attachError, setAttachError] = useState('');
 
-  const handleFilesSelected = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || []);
-      e.target.value = '';
-      if (files.length === 0) return;
+  const handleFilesSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
 
-      setAttachError('');
-      const nextItems: ChatAttachment[] = [];
+    setAttachError('');
+    const nextItems: ChatAttachment[] = [];
 
-      for (const file of files) {
-        try {
-          if (file.type.startsWith('image/')) {
-            if (file.size > MAX_IMAGE_BYTES) {
-              setAttachError(`${file.name} exceeds 4MB image limit.`);
-              continue;
-            }
-            const dataUrl = await readFileAsDataUrl(file);
-            nextItems.push({
-              name: file.name,
-              mime_type: file.type || 'image/png',
-              data_url: dataUrl,
-            });
-          } else {
-            if (file.size > MAX_TEXT_BYTES) {
-              setAttachError(`${file.name} exceeds 256KB text limit.`);
-              continue;
-            }
-            const textContent = await readFileAsText(file);
-            nextItems.push({
-              name: file.name,
-              mime_type: file.type || 'text/plain',
-              text_content: textContent,
-            });
+    for (const file of files) {
+      try {
+        if (file.type.startsWith('image/')) {
+          if (file.size > MAX_IMAGE_BYTES) {
+            setAttachError(`${file.name} exceeds 4MB image limit.`);
+            continue;
           }
-        } catch {
-          setAttachError(`Could not read ${file.name}.`);
+          const dataUrl = await readFileAsDataUrl(file);
+          nextItems.push({
+            name: file.name,
+            mime_type: file.type || 'image/png',
+            data_url: dataUrl,
+          });
+        } else {
+          if (file.size > MAX_TEXT_BYTES) {
+            setAttachError(`${file.name} exceeds 256KB text limit.`);
+            continue;
+          }
+          const textContent = await readFileAsText(file);
+          nextItems.push({
+            name: file.name,
+            mime_type: file.type || 'text/plain',
+            text_content: textContent,
+          });
         }
+      } catch {
+        setAttachError(`Could not read ${file.name}.`);
       }
+    }
 
-      if (nextItems.length > 0) {
-        setAttachments((prev) =>
-          [...prev, ...nextItems].slice(0, MAX_ATTACHMENTS)
-        );
-      }
-    },
-    []
-  );
+    if (nextItems.length > 0) {
+      setAttachments((prev) => [...prev, ...nextItems].slice(0, MAX_ATTACHMENTS));
+    }
+  }, []);
 
   const removeAttachment = useCallback((index: number) => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));

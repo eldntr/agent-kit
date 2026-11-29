@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { streamAgentChat } from '@/llm/orchestrator';
 import type { ChatStreamPayload } from '@/llm/types';
 import { resolveRequestAuth } from '@/system/auth';
@@ -22,11 +22,7 @@ export async function POST(req: NextRequest) {
   const stream = new ReadableStream({
     async start(streamController) {
       try {
-        for await (const eventData of streamAgentChat(
-          payload,
-          auth.userId,
-          controller.signal
-        )) {
+        for await (const eventData of streamAgentChat(payload, auth.userId, controller.signal)) {
           if (controller.signal.aborted) break;
           const sseChunk = `data: ${JSON.stringify(eventData)}\n\n`;
           streamController.enqueue(encoder.encode(sseChunk));

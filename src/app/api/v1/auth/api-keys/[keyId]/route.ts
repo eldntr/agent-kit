@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ApiKeysRepository } from '@/system/db/auth-repo';
 
-export async function DELETE(
-  req: NextRequest,
-  context: { params: Promise<{ keyId: string }> }
-) {
+export async function DELETE(req: NextRequest, context: { params: Promise<{ keyId: string }> }) {
   try {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
@@ -15,10 +12,7 @@ export async function DELETE(
     const { keyId } = await context.params;
     const revoked = await ApiKeysRepository.revokeKey(keyId, auth.userId);
     if (!revoked) {
-      return NextResponse.json(
-        { error: 'API key not found or already revoked' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'API key not found or already revoked' }, { status: 404 });
     }
 
     return NextResponse.json({

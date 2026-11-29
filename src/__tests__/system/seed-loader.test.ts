@@ -33,12 +33,7 @@ describe('seed-loader', () => {
     assert.equal(resolved.fallbackUrl, 'http://localhost:18001/mcp/sse');
     assert.equal(resolved.emptyFallback, 'fallback_value');
     assert.equal(resolved.missingNoDefault, '');
-    assert.deepEqual(resolved.nestedList, [
-      'http://internal-host:9000/v1',
-      42,
-      true,
-      null,
-    ]);
+    assert.deepEqual(resolved.nestedList, ['http://internal-host:9000/v1', 42, true, null]);
   });
 
   it('resolves SEEDS_DIR and loads repository JSON seeds with env overrides', () => {
@@ -46,21 +41,12 @@ describe('seed-loader', () => {
       getSeedsDir('/workspace', { SEEDS_DIR: './custom-seeds' }),
       '/workspace/custom-seeds'
     );
-    assert.equal(
-      getSeedsDir('/workspace', { SEEDS_DIR: '/etc/app-seeds' }),
-      '/etc/app-seeds'
-    );
+    assert.equal(getSeedsDir('/workspace', { SEEDS_DIR: '/etc/app-seeds' }), '/etc/app-seeds');
 
     const seedsDir = getSeedsDir(process.cwd(), {});
 
-    assert.equal(
-      fs.existsSync(path.join(seedsDir, 'prompts', 'system_prompt.md')),
-      true
-    );
-    assert.equal(
-      fs.existsSync(path.join(seedsDir, 'skills', 'signal_analysis.md')),
-      true
-    );
+    assert.equal(fs.existsSync(path.join(seedsDir, 'prompts', 'system_prompt.md')), true);
+    assert.equal(fs.existsSync(path.join(seedsDir, 'skills', 'signal_analysis.md')), true);
 
     const defaultModels = loadModelSeeds(seedsDir, {});
     assert.equal(defaultModels.length, 6);
@@ -87,11 +73,7 @@ describe('seed-loader', () => {
       [
         ['serp', 'http://localhost:18003', 10000],
         ['foreman', 'http://localhost:3001/api/decisions', 8000],
-        [
-          'binance_public_api',
-          'https://data-api.binance.vision/api/v3',
-          5000,
-        ],
+        ['binance_public_api', 'https://data-api.binance.vision/api/v3', 5000],
         ['sandbox', 'http://localhost:18006', 30000],
       ]
     );
@@ -185,10 +167,7 @@ describe('seed-loader', () => {
         })
       );
 
-      fs.writeFileSync(
-        path.join(tmpDir, 'mcp-servers', '02-broken.json'),
-        '{ invalid json'
-      );
+      fs.writeFileSync(path.join(tmpDir, 'mcp-servers', '02-broken.json'), '{ invalid json');
 
       fs.writeFileSync(
         path.join(tmpDir, 'services.json'),

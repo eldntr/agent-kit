@@ -1,14 +1,6 @@
 import { SessionFilesRepository } from '../../system/db/chat-repo';
-import {
-  runLinuxSandbox,
-  runPythonSandbox,
-  syncFileToSandbox,
-} from '../../system/sandbox/runner';
-import type {
-  AgentToolDefinition,
-  BuildSessionToolsOptions,
-  ToolContext,
-} from './types';
+import { runLinuxSandbox, runPythonSandbox, syncFileToSandbox } from '../../system/sandbox/runner';
+import type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext } from './types';
 
 export function buildSandboxTools(
   ctx: ToolContext,
@@ -40,16 +32,12 @@ export function buildSandboxTools(
       execute: async ({ command, code, runtime }) => {
         const targetCode = String(command || code || '');
         const targetRuntime =
-          String(runtime || '').trim().toLowerCase() === 'python'
+          String(runtime || '')
+            .trim()
+            .toLowerCase() === 'python'
             ? 'python'
             : 'bash';
-        return runLinuxSandbox(
-          sid,
-          targetCode,
-          uid,
-          targetRuntime,
-          options?.signal
-        );
+        return runLinuxSandbox(sid, targetCode, uid, targetRuntime, options?.signal);
       },
     },
     {
@@ -94,19 +82,16 @@ export function buildSandboxTools(
         required: ['filename', 'content'],
       },
       execute: async ({ filename, content, summary }) => {
-        const cleanName = String(filename || 'file.txt').replace(
-          /[^a-zA-Z0-9_.-]/g,
-          '_'
-        );
+        const cleanName = String(filename || 'file.txt').replace(/[^a-zA-Z0-9_.-]/g, '_');
         const ext = cleanName.split('.').pop()?.toLowerCase();
         const ftype: 'csv' | 'json' | 'txt' | 'other' =
           ext === 'csv'
             ? 'csv'
             : ext === 'json'
-            ? 'json'
-            : ext === 'txt' || ext === 'md'
-            ? 'txt'
-            : 'other';
+              ? 'json'
+              : ext === 'txt' || ext === 'md'
+                ? 'txt'
+                : 'other';
         const textContent = String(content || '');
         await SessionFilesRepository.saveFile({
           sessionId: sid,
@@ -121,9 +106,7 @@ export function buildSandboxTools(
           sid
         )}/files/${encodeURIComponent(cleanName)}`;
         const downloadUrl =
-          uid !== 'default'
-            ? `${basePath}?user_id=${encodeURIComponent(uid)}`
-            : basePath;
+          uid !== 'default' ? `${basePath}?user_id=${encodeURIComponent(uid)}` : basePath;
         return `[FILE_SAVED: ${cleanName} | ${downloadUrl}]\nFile "${cleanName}" (${textContent.length} characters) successfully saved to session storage & sandbox workspace. Download URL: ${downloadUrl}`;
       },
     },

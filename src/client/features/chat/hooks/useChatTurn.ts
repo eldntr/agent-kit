@@ -38,11 +38,7 @@ interface UseChatTurnParams {
   sessions: ChatSession[];
   activeSessionId: string | null;
   handleNewSession: (initialTitle?: string, initialModel?: string) => Promise<ChatSession>;
-  updateSessionMessages: (
-    sessionId: string,
-    messages: ChatMessage[],
-    title?: string
-  ) => void;
+  updateSessionMessages: (sessionId: string, messages: ChatMessage[], title?: string) => void;
   transformSessions: (transform: (prev: ChatSession[]) => ChatSession[]) => void;
   streamChat: (params: StreamChatParams) => Promise<void>;
   customMcps: CustomMcpServer[];
@@ -72,12 +68,9 @@ export function useChatTurn({
     async (customPrompt?: string, attachments?: ChatAttachment[]) => {
       const rawText = customPrompt || input;
       const validAttachments =
-        Array.isArray(attachments) && attachments.length > 0
-          ? attachments
-          : undefined;
+        Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined;
       const textToSend =
-        rawText.trim() ||
-        (validAttachments ? 'Please inspect the attached file(s).' : '');
+        rawText.trim() || (validAttachments ? 'Please inspect the attached file(s).' : '');
       if (!textToSend || isLoading) return;
 
       if (!customPrompt) {
@@ -122,9 +115,7 @@ export function useChatTurn({
       ];
       updateSessionMessages(currentId, updatedMessages, nextTitle);
 
-      const activeCustomServers = customMcps.filter((m) =>
-        activeMcpNames.includes(m.name)
-      );
+      const activeCustomServers = customMcps.filter((m) => activeMcpNames.includes(m.name));
 
       await streamChat({
         historyForApi: [{ role: 'user', content: textToSend }],
@@ -139,64 +130,37 @@ export function useChatTurn({
         approvalMode: userSettings.approval_mode,
         attachments: validAttachments,
         onSessionMeta: (meta) =>
-          transformSessions((prev) =>
-            applySessionMeta(prev, currentId, meta.title)
-          ),
+          transformSessions((prev) => applySessionMeta(prev, currentId, meta.title)),
         onThought: (chunk) =>
-          transformSessions((prev) =>
-            applyThoughtChunk(prev, currentId, assistantId, chunk)
-          ),
+          transformSessions((prev) => applyThoughtChunk(prev, currentId, assistantId, chunk)),
         onAction: (toolName, toolInput) =>
           transformSessions((prev) =>
             applyToolAction(prev, currentId, assistantId, toolName, toolInput)
           ),
         onObservation: (output) =>
-          transformSessions((prev) =>
-            applyToolObservation(prev, currentId, assistantId, output)
-          ),
+          transformSessions((prev) => applyToolObservation(prev, currentId, assistantId, output)),
         onTodo: (todosList) =>
-          transformSessions((prev) =>
-            applyTodoUpdate(prev, currentId, assistantId, todosList)
-          ),
+          transformSessions((prev) => applyTodoUpdate(prev, currentId, assistantId, todosList)),
         onMemory: (memoryList) =>
-          transformSessions((prev) =>
-            applyMemoryUpdate(prev, currentId, memoryList)
-          ),
+          transformSessions((prev) => applyMemoryUpdate(prev, currentId, memoryList)),
         onStatus: (statusText) =>
-          transformSessions((prev) =>
-            applyStatusUpdate(prev, currentId, assistantId, statusText)
-          ),
+          transformSessions((prev) => applyStatusUpdate(prev, currentId, assistantId, statusText)),
         onApprovalRequired: (approval) =>
           transformSessions((prev) =>
             applyApprovalRequired(prev, currentId, assistantId, approval)
           ),
         onApprovalResolved: (approvalId, approved, note) =>
           transformSessions((prev) =>
-            applyApprovalResolved(
-              prev,
-              currentId,
-              assistantId,
-              approvalId,
-              approved,
-              note
-            )
+            applyApprovalResolved(prev, currentId, assistantId, approvalId, approved, note)
           ),
         onUsage: (usage) =>
-          transformSessions((prev) =>
-            applyUsageUpdate(prev, currentId, assistantId, usage)
-          ),
+          transformSessions((prev) => applyUsageUpdate(prev, currentId, assistantId, usage)),
         onDelta: (deltaText) =>
-          transformSessions((prev) =>
-            applyAnswerDelta(prev, currentId, assistantId, deltaText)
-          ),
+          transformSessions((prev) => applyAnswerDelta(prev, currentId, assistantId, deltaText)),
         onError: (errorText) =>
-          transformSessions((prev) =>
-            applyStreamError(prev, currentId, assistantId, errorText)
-          ),
+          transformSessions((prev) => applyStreamError(prev, currentId, assistantId, errorText)),
         onFinish: () =>
-          transformSessions((prev) =>
-            applyStreamFinish(prev, currentId, assistantId)
-          ),
+          transformSessions((prev) => applyStreamFinish(prev, currentId, assistantId)),
       });
     },
     [

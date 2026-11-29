@@ -1,8 +1,4 @@
-import type {
-  AttachedFile,
-  ChatMessage,
-  MessageBlock,
-} from '../../../shared';
+import type { AttachedFile, ChatMessage, MessageBlock } from '../../../shared';
 
 export type ContentSegment =
   | { type: 'text'; content: string }
@@ -15,13 +11,12 @@ export function parseContentSegments(text: string): ContentSegment[] {
   const codeBlockRegex = /```(?:json)?\s*([\s\S]*?)\s*```/gi;
   let hasCodeBlock = false;
   let lastIndex = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = codeBlockRegex.exec(text)) !== null) {
+  for (const match of text.matchAll(codeBlockRegex)) {
     hasCodeBlock = true;
     const rawBlock = match[0];
     const body = (match[1] || '').trim();
-    const matchIndex = match.index;
+    const matchIndex = match.index ?? 0;
 
     if (matchIndex > lastIndex) {
       const textPart = text.slice(lastIndex, matchIndex);
@@ -67,9 +62,7 @@ export function parseContentSegments(text: string): ContentSegment[] {
     return segments;
   }
 
-  const rawJsonMatch = text.match(
-    /(?:^|\n)\s*(?:json\s*)?([{\[][\s\S]*?[}\]])\s*$/i
-  );
+  const rawJsonMatch = text.match(/(?:^|\n)\s*(?:json\s*)?([{[][\s\S]*?[}\]])\s*$/i);
   if (rawJsonMatch && rawJsonMatch.index !== undefined) {
     const candidate = rawJsonMatch[1].trim();
     try {
@@ -89,17 +82,14 @@ export function parseContentSegments(text: string): ContentSegment[] {
   return segments;
 }
 
-export function extractChartsFromMessage(
-  message: ChatMessage | null | undefined
-): string[] {
+export function extractChartsFromMessage(message: ChatMessage | null | undefined): string[] {
   if (!message) return [];
   const chartUrls = new Set<string>();
   const regex =
     /(?:\/api\/v1\/sessions\/[a-zA-Z0-9_%-]+\/files\/[a-zA-Z0-9_\-.]+\.png(?:\?[^\s)"'`\]]+)?|\/charts\/(?:[a-zA-Z0-9_-]+\/)?[a-zA-Z0-9_\-.]+\.png)/gi;
 
   const collectFromOutput = (output: unknown) => {
-    const raw =
-      typeof output === 'string' ? output : JSON.stringify(output || '');
+    const raw = typeof output === 'string' ? output : JSON.stringify(output || '');
     const matches = raw.match(regex);
     if (matches) {
       for (const url of matches) {
@@ -129,9 +119,7 @@ export function extractChartsFromMessage(
   return Array.from(chartUrls);
 }
 
-export function extractFilesFromMessage(
-  message: ChatMessage | null | undefined
-): AttachedFile[] {
+export function extractFilesFromMessage(message: ChatMessage | null | undefined): AttachedFile[] {
   if (!message) return [];
   const files = new Map<string, AttachedFile>();
 
@@ -142,8 +130,7 @@ export function extractFilesFromMessage(
     if (typeof text !== 'string') return;
 
     const savedRegex = /\[FILE_SAVED:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\]/gi;
-    let match: RegExpExecArray | null;
-    while ((match = savedRegex.exec(text)) !== null) {
+    for (const match of text.matchAll(savedRegex)) {
       const name = match[1].trim();
       const url = match[2].trim();
       if (name.toLowerCase().endsWith('.png')) continue;
@@ -152,7 +139,7 @@ export function extractFilesFromMessage(
 
     const urlRegex =
       /(\/api\/v1\/sessions\/[a-zA-Z0-9_%-]+\/files\/([a-zA-Z0-9_\-.]+)(?:\?[^\s)"'`\]]+)?)/gi;
-    while ((match = urlRegex.exec(text)) !== null) {
+    for (const match of text.matchAll(urlRegex)) {
       const url = match[1];
       const name = match[2];
       if (name.toLowerCase().endsWith('.png')) continue;
@@ -166,10 +153,7 @@ export function extractFilesFromMessage(
 
   if (Array.isArray(message.tools)) {
     for (const t of message.tools) {
-      const raw =
-        typeof t.output === 'string'
-          ? t.output
-          : JSON.stringify(t.output || '');
+      const raw = typeof t.output === 'string' ? t.output : JSON.stringify(t.output || '');
       scan(raw);
     }
   }

@@ -35,8 +35,7 @@ export function useModelActions({ onRefreshModels }: UseModelActionsOptions = {}
       const errorRes: ModelVerifyResult = {
         status: 'error',
         model: cleanModel,
-        message:
-          err instanceof Error ? err.message : 'Model verification failed.',
+        message: err instanceof Error ? err.message : 'Model verification failed.',
       };
       setVerifyResult(errorRes);
       return errorRes;
@@ -75,8 +74,7 @@ export function useModelActions({ onRefreshModels }: UseModelActionsOptions = {}
         setVerifyResult({
           status: 'error',
           model: cleanModel,
-          message:
-            err instanceof Error ? err.message : 'Failed to save model.',
+          message: err instanceof Error ? err.message : 'Failed to save model.',
         });
         return null;
       } finally {
@@ -96,8 +94,7 @@ export function useModelActions({ onRefreshModels }: UseModelActionsOptions = {}
         setVerifyResult({
           status: 'error',
           model: modelId,
-          message:
-            err instanceof Error ? err.message : 'Failed to delete model.',
+          message: err instanceof Error ? err.message : 'Failed to delete model.',
         });
         return false;
       }

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import styles from './ui.module.css';
 
 export interface TabOption<T extends string> {
@@ -14,12 +14,7 @@ export interface TabsProps<T extends string> {
   rightSlot?: React.ReactNode;
 }
 
-export function Tabs<T extends string>({
-  items,
-  activeId,
-  onChange,
-  rightSlot,
-}: TabsProps<T>) {
+export function Tabs<T extends string>({ items, activeId, onChange, rightSlot }: TabsProps<T>) {
   return (
     <div className={styles.tabBar}>
       <div className={styles.tabList} role="tablist">

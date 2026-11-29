@@ -8,11 +8,7 @@ import {
   ShieldCheck,
   Thermometer,
 } from 'lucide-react';
-import type {
-  ApprovalMode,
-  McpServerStatusEntry,
-  ModelCatalogItem,
-} from '../../../shared';
+import type { ApprovalMode, McpServerStatusEntry, ModelCatalogItem } from '../../../shared';
 import { Button, FieldLabel, Input, Select, Textarea } from '../../ui';
 import ModelPickerField from '../models/ModelPickerField';
 import styles from './settings.module.css';
@@ -111,23 +107,19 @@ export function ModelSettingsTab({
           <option value="side_effects">
             Side-Effect Tools (Recommended — confirm Linux/Python sandbox &amp; mutations)
           </option>
-          <option value="off">
-            Off (Autonomous — run all tools without asking)
-          </option>
-          <option value="all">
-            Every Tool Call (Strict manual confirmation)
-          </option>
+          <option value="off">Off (Autonomous — run all tools without asking)</option>
+          <option value="all">Every Tool Call (Strict manual confirmation)</option>
         </Select>
 
         <p className={styles.helperText}>
-          Applies to interactive chats for <code>@{activeUserId}</code>.
-          Automations have their own independent toggle (off by default).
+          Applies to interactive chats for <code>@{activeUserId}</code>. Automations have their own
+          independent toggle (off by default).
         </p>
       </div>
 
       <div className={styles.infoBox}>
-        Sets default model, failover list, temperature, and HITL gate for
-        workspace <code>@{activeUserId}</code>.
+        Sets default model, failover list, temperature, and HITL gate for workspace{' '}
+        <code>@{activeUserId}</code>.
       </div>
     </div>
   );
@@ -219,10 +211,7 @@ interface McpEcosystemTabProps {
   onOpenMcpHub: () => void;
 }
 
-export function McpEcosystemTab({
-  servers,
-  onOpenMcpHub,
-}: McpEcosystemTabProps) {
+export function McpEcosystemTab({ servers, onOpenMcpHub }: McpEcosystemTabProps) {
   const entries = Object.entries(servers);
 
   return (
@@ -243,9 +232,7 @@ export function McpEcosystemTab({
             <div className={styles.serverMeta}>
               <Server size={15} className={styles.cardTitleIcon} />
               <div className={styles.serverTitleWrap}>
-                <div className={styles.serverTitle}>
-                  {name.replace(/_/g, ' ')}
-                </div>
+                <div className={styles.serverTitle}>{name.replace(/_/g, ' ')}</div>
                 <div className={styles.serverUrl}>{conf.url}</div>
               </div>
             </div>

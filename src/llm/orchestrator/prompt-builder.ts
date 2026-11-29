@@ -1,8 +1,5 @@
 import type OpenAI from 'openai';
-import {
-  PromptsRepository,
-  SkillsRepository,
-} from '../../system/db/catalog-repo';
+import { PromptsRepository, SkillsRepository } from '../../system/db/catalog-repo';
 import { UserMemoryRepository } from '../../system/db/chat-repo';
 
 export async function buildSystemPromptSection(params: {
@@ -36,10 +33,9 @@ export async function buildSystemPromptSection(params: {
     );
   }
 
-  const longTermMemories = await UserMemoryRepository.listMemories(
-    params.userId,
-    10
-  ).catch(() => []);
+  const longTermMemories = await UserMemoryRepository.listMemories(params.userId, 10).catch(
+    () => []
+  );
   if (longTermMemories.length > 0) {
     contextBlocks.push(
       `[LONG-TERM USER MEMORY (Cross-Session Preferences & Facts)]\n${longTermMemories
@@ -99,9 +95,7 @@ export function assembleOpenAIMessages(params: {
   for (let idx = 0; idx < params.history.length; idx++) {
     const m = params.history[idx];
     const isFinalUserMsg =
-      idx === params.history.length - 1 &&
-      m.role === 'user' &&
-      params.imageDataUrls.length > 0;
+      idx === params.history.length - 1 && m.role === 'user' && params.imageDataUrls.length > 0;
 
     if (isFinalUserMsg) {
       const parts: OpenAI.Chat.Completions.ChatCompletionContentPart[] = [

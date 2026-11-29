@@ -92,21 +92,16 @@ export function useChatStream() {
       const response = await chatApi.openChatStream(
         {
           messages: historyForApi,
-          custom_mcps:
-            customMcps && customMcps.length > 0 ? customMcps : undefined,
+          custom_mcps: customMcps && customMcps.length > 0 ? customMcps : undefined,
           active_skills: activeSkills,
           session_id: sessionId,
           model: model || undefined,
-          fallback_models:
-            fallbackModels && fallbackModels.length > 0
-              ? fallbackModels
-              : undefined,
+          fallback_models: fallbackModels && fallbackModels.length > 0 ? fallbackModels : undefined,
           temperature: typeof temperature === 'number' ? temperature : undefined,
           system_prompt: systemPrompt || undefined,
           custom_rules: customRules || undefined,
           approval_mode: approvalMode,
-          attachments:
-            attachments && attachments.length > 0 ? attachments : undefined,
+          attachments: attachments && attachments.length > 0 ? attachments : undefined,
         },
         controller.signal
       );
@@ -171,11 +166,7 @@ export function useChatStream() {
               event.approval_id &&
               onApprovalResolved
             ) {
-              onApprovalResolved(
-                event.approval_id,
-                Boolean(event.approved),
-                event.note
-              );
+              onApprovalResolved(event.approval_id, Boolean(event.approved), event.note);
             } else if (event.step === 'usage' && event.usage && onUsage) {
               onUsage(event.usage);
             } else if (event.step === 'answer' && event.delta && onDelta) {
@@ -191,9 +182,7 @@ export function useChatStream() {
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
         const msg =
-          err instanceof Error
-            ? err.message
-            : 'An error occurred while streaming the response.';
+          err instanceof Error ? err.message : 'An error occurred while streaming the response.';
         onError?.(msg);
       }
     } finally {

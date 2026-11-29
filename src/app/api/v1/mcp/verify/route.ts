@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { appConfig } from '@/system/config/env';
 import { connectMcpClient } from '@/llm/mcp/client-manager';
@@ -61,8 +61,7 @@ export async function POST(req: NextRequest) {
       client.listTools(),
       new Promise<never>((_, reject) =>
         setTimeout(
-          () =>
-            reject(new Error(`Tool discovery timed out after ${timeoutMs / 1000}s`)),
+          () => reject(new Error(`Tool discovery timed out after ${timeoutMs / 1000}s`)),
           timeoutMs
         )
       ),

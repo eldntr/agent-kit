@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { UserRepository } from '@/system/db/auth-repo';
 
@@ -11,10 +11,7 @@ export async function GET(req: NextRequest) {
 
     const user = await UserRepository.getUser(auth.userId);
     if (!user) {
-      return NextResponse.json(
-        { error: 'User tidak ditemukan' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'User tidak ditemukan' }, { status: 404 });
     }
 
     return NextResponse.json({

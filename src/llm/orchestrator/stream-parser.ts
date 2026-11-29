@@ -15,20 +15,14 @@ export class StreamTagParser {
   private getTrailingTagPrefixLen(buf: string, targetTag: string): number {
     const maxLen = Math.min(buf.length, targetTag.length - 1);
     for (let len = maxLen; len >= 1; len--) {
-      if (
-        buf.slice(-len).toLowerCase() ===
-        targetTag.slice(0, len).toLowerCase()
-      ) {
+      if (buf.slice(-len).toLowerCase() === targetTag.slice(0, len).toLowerCase()) {
         return len;
       }
     }
     return 0;
   }
 
-  public feed(
-    rawContent: string,
-    routeAllToThought = false
-  ): ParsedStreamChunk {
+  public feed(rawContent: string, routeAllToThought = false): ParsedStreamChunk {
     const result: ParsedStreamChunk = { thoughts: [], answers: [] };
     if (!rawContent) return result;
 
@@ -107,4 +101,3 @@ export class StreamTagParser {
     return this.inThinkingTag;
   }
 }
-

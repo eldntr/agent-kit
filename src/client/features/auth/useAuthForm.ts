@@ -11,11 +11,7 @@ interface UseAuthFormOptions {
   onClose: () => void;
 }
 
-export function useAuthForm({
-  initialMode,
-  onAuthSuccess,
-  onClose,
-}: UseAuthFormOptions) {
+export function useAuthForm({ initialMode, onAuthSuccess, onClose }: UseAuthFormOptions) {
   const branding = useAppBranding();
   const userIdStorageKey = getUserIdStorageKey(branding.storagePrefix);
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -90,8 +86,8 @@ export function useAuthForm({
           err instanceof Error
             ? err.message
             : mode === 'login'
-            ? 'Login failed'
-            : 'Registration failed'
+              ? 'Login failed'
+              : 'Registration failed'
         );
       } finally {
         setIsLoading(false);

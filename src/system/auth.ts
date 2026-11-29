@@ -43,10 +43,7 @@ export function signSessionToken(
     exp: Math.floor(nowMs / 1000) + ttlSeconds,
   };
   const encodedPayload = toBase64Url(JSON.stringify(fullPayload));
-  const sig = crypto
-    .createHmac('sha256', secret)
-    .update(encodedPayload)
-    .digest('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encodedPayload).digest('base64url');
   return `${encodedPayload}.${sig}`;
 }
 
@@ -109,9 +106,7 @@ export function attachSessionCookie(
     sameSite: 'lax',
     path: '/',
     maxAge: appConfig.auth.sessionTtlSeconds,
-    secure:
-      process.env.NODE_ENV === 'production' &&
-      appConfig.app.url.startsWith('https://'),
+    secure: process.env.NODE_ENV === 'production' && appConfig.app.url.startsWith('https://'),
   });
 }
 
@@ -164,10 +159,7 @@ export async function resolveRequestAuth(
   }
 
   const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const sessionToken = verifySessionToken(
-    cookieVal,
-    appConfig.auth.sessionSecret
-  );
+  const sessionToken = verifySessionToken(cookieVal, appConfig.auth.sessionSecret);
   if (sessionToken) {
     return {
       authenticated: true,
@@ -177,8 +169,7 @@ export async function resolveRequestAuth(
     };
   }
 
-  const bodyUser =
-    typeof requestedBodyUserId === 'string' ? requestedBodyUserId : '';
+  const bodyUser = typeof requestedBodyUserId === 'string' ? requestedBodyUserId : '';
   const requestedUser = (
     bodyUser ||
     req.headers.get('x-user-id') ||

@@ -1,15 +1,7 @@
 import React from 'react';
 import { Eye, EyeOff, Lock, LogIn, Mail, User, UserPlus } from 'lucide-react';
 import type { UserProfile } from '../../../shared';
-import {
-  AlertBanner,
-  Button,
-  FieldLabel,
-  Input,
-  Modal,
-  Tabs,
-  type TabOption,
-} from '../../ui';
+import { AlertBanner, Button, FieldLabel, Input, Modal, Tabs, type TabOption } from '../../ui';
 import { useAuthForm, type AuthMode } from './useAuthForm';
 import styles from './auth.module.css';
 
@@ -39,21 +31,11 @@ export default function AuthModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={
-        form.mode === 'login'
-          ? `Sign in to ${form.brandingName}`
-          : 'Register Account'
-      }
+      title={form.mode === 'login' ? `Sign in to ${form.brandingName}` : 'Register Account'}
       subtitle="Multi-User Workspace & Private Sessions"
       icon={form.mode === 'login' ? <LogIn size={16} /> : <UserPlus size={16} />}
       size="sm"
-      subHeader={
-        <Tabs
-          items={AUTH_TABS}
-          activeId={form.mode}
-          onChange={form.switchMode}
-        />
-      }
+      subHeader={<Tabs items={AUTH_TABS} activeId={form.mode} onChange={form.switchMode} />}
     >
       <form onSubmit={form.handleSubmit} className={styles.form}>
         <AlertBanner variant="error" message={form.errorMsg} />
@@ -117,9 +99,7 @@ export default function AuthModal({
               required
               value={form.password}
               onChange={(e) => form.setPassword(e.target.value)}
-              placeholder={
-                form.mode === 'login' ? 'Enter password' : 'Min. 4 characters'
-              }
+              placeholder={form.mode === 'login' ? 'Enter password' : 'Min. 4 characters'}
               className={styles.inputPassword}
             />
             <button
@@ -133,8 +113,8 @@ export default function AuthModal({
           </div>
           {form.mode === 'login' && (
             <p className={styles.hintText}>
-              Tip: default user <code className={styles.hintCode}>default</code>{' '}
-              uses password <code className={styles.hintCode}>default</code>.
+              Tip: default user <code className={styles.hintCode}>default</code> uses password{' '}
+              <code className={styles.hintCode}>default</code>.
             </p>
           )}
         </div>

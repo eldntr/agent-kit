@@ -13,11 +13,7 @@ import { useAppBranding } from '../../context/AppBrandingContext';
 import type { ChatSession, UserProfile } from '../../../shared';
 import { AgentLogo } from '../../ui';
 import { partitionAndGroupSessions } from './session-grouping';
-import {
-  AutomationSessionList,
-  DirectSessionList,
-  UserAccountFooter,
-} from './SidebarSessionLists';
+import { AutomationSessionList, DirectSessionList, UserAccountFooter } from './SidebarSessionLists';
 import styles from './sidebar.module.css';
 
 interface SidebarProps {
@@ -123,11 +119,7 @@ export default function Sidebar({
       </div>
 
       <div className={styles.newChatWrap}>
-        <button
-          type="button"
-          onClick={onNewSession}
-          className={styles.newChatBtn}
-        >
+        <button type="button" onClick={onNewSession} className={styles.newChatBtn}>
           <PenLine size={14} className={styles.iconEmerald} />
           <span>New Chat</span>
         </button>
@@ -155,11 +147,7 @@ export default function Sidebar({
           <span className={styles.quickNavBadge}>Catalog</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenSkills}
-          className={styles.quickNavBtn}
-        >
+        <button type="button" onClick={onOpenSkills} className={styles.quickNavBtn}>
           <div className={styles.quickNavLeft}>
             <BookOpen size={14} className={styles.iconEmerald} />
             <span>Skill Studio</span>
@@ -167,11 +155,7 @@ export default function Sidebar({
           <span className={styles.quickNavBadge}>{activeSkillsCount} Active</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenAutomations}
-          className={styles.quickNavBtn}
-        >
+        <button type="button" onClick={onOpenAutomations} className={styles.quickNavBtn}>
           <div className={styles.quickNavLeft}>
             <Zap size={14} className={styles.iconAmber} />
             <span>Automations</span>

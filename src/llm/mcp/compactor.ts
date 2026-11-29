@@ -2,17 +2,11 @@ import { appConfig } from '../../system/config/env';
 import { SessionFilesRepository } from '../../system/db/chat-repo';
 import { syncFileToSandbox } from '../../system/sandbox/runner';
 
-function buildSessionFileUrl(
-  sessionId: string,
-  filename: string,
-  userId: string
-): string {
+function buildSessionFileUrl(sessionId: string, filename: string, userId: string): string {
   const base = `/api/v1/sessions/${encodeURIComponent(
     sessionId
   )}/files/${encodeURIComponent(filename)}`;
-  return userId !== 'default'
-    ? `${base}?user_id=${encodeURIComponent(userId)}`
-    : base;
+  return userId !== 'default' ? `${base}?user_id=${encodeURIComponent(userId)}` : base;
 }
 
 /**
@@ -32,9 +26,7 @@ function compactJsonValue(val: any, depth = 0): any {
 
   if (Array.isArray(val)) {
     const total = val.length;
-    const sliced = val
-      .slice(0, maxArrayItems)
-      .map((item) => compactJsonValue(item, depth + 1));
+    const sliced = val.slice(0, maxArrayItems).map((item) => compactJsonValue(item, depth + 1));
     if (total > maxArrayItems) {
       sliced.push({
         _truncated_notice: `Showing ${maxArrayItems} of ${total} items to fit LLM context window.`,
@@ -92,10 +84,7 @@ function formatRowsToCsv(rows: any[]): string {
   const first = rows[0];
 
   if (Array.isArray(first)) {
-    const defaultHeaders = Array.from(
-      { length: first.length },
-      (_, idx) => `col_${idx + 1}`
-    );
+    const defaultHeaders = Array.from({ length: first.length }, (_, idx) => `col_${idx + 1}`);
     const headers = defaultHeaders.slice(0, first.length);
     const lines = [headers.join(',')];
     for (const row of rows) {
@@ -138,21 +127,18 @@ function formatRowsToCsv(rows: any[]): string {
 }
 
 function determineCsvFilename(toolName: string, toolArgs?: any, parsedData?: any): string {
-  const sym =
-    toolArgs?.symbol ||
-    parsedData?.symbol ||
-    parsedData?.ticker ||
-    parsedData?.coin;
+  const sym = toolArgs?.symbol || parsedData?.symbol || parsedData?.ticker || parsedData?.coin;
   const tf =
-    toolArgs?.timeframe ||
-    toolArgs?.interval ||
-    parsedData?.timeframe ||
-    parsedData?.interval;
+    toolArgs?.timeframe || toolArgs?.interval || parsedData?.timeframe || parsedData?.interval;
 
   if (sym) {
-    const cleanSym = String(sym).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const cleanSym = String(sym)
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toLowerCase();
     if (tf) {
-      const cleanTf = String(tf).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const cleanTf = String(tf)
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .toLowerCase();
       return `${cleanSym}_${cleanTf}.csv`;
     }
     return `${cleanSym}.csv`;
@@ -206,19 +192,9 @@ export function compactAndGuardToolOutput(
             fileType: 'csv',
             summary: `Dataset ${csvFilename} auto-exported from ${toolName} (${tabular.rows.length} rows)`,
           }).catch(() => {});
-          syncFileToSandbox(
-            sessionId,
-            csvFilename,
-            csvContent,
-            effUser,
-            'data'
-          ).catch(() => {});
+          syncFileToSandbox(sessionId, csvFilename, csvContent, effUser, 'data').catch(() => {});
 
-          const downloadUrl = buildSessionFileUrl(
-            sessionId,
-            csvFilename,
-            effUser
-          );
+          const downloadUrl = buildSessionFileUrl(sessionId, csvFilename, effUser);
           savedFileNotice += `\n\n[DATASET EXPORTED TO CSV: "${csvFilename}" (${tabular.rows.length} rows)]\n[FILE_SAVED: ${csvFilename} | ${downloadUrl}]\n(Persisted to session storage & MongoDB. Available in sandbox at data/${csvFilename} or via load_csv("${csvFilename}"))`;
         }
       }
@@ -229,8 +205,7 @@ export function compactAndGuardToolOutput(
 
   // 2. Save full raw output to MongoDB session_files and remote sandbox workspace if it's large
   try {
-    const rawStr =
-      typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput);
+    const rawStr = typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput);
     if (rawStr && rawStr.length > appConfig.compactor.maxToolOutputChars && sessionId) {
       const safeTool = toolName.replace(/[^a-zA-Z0-9_-]/g, '_');
       const filename = `${safeTool}.json`;
@@ -243,13 +218,7 @@ export function compactAndGuardToolOutput(
         fileType: 'json',
         summary: `Raw output snapshot from tool ${toolName} (${rawStr.length.toLocaleString()} characters)`,
       }).catch(() => {});
-      syncFileToSandbox(
-        sessionId,
-        filename,
-        rawStr,
-        effUser,
-        'data'
-      ).catch(() => {});
+      syncFileToSandbox(sessionId, filename, rawStr, effUser, 'data').catch(() => {});
 
       const downloadUrl = buildSessionFileUrl(sessionId, filename, effUser);
       savedFileNotice += `\n\n[OFFLOAD NOTICE: Full raw output (${rawStr.length.toLocaleString()} chars) was saved to MongoDB & sandbox data/${filename}. Inspect via sandbox \`data/${filename}\` or download via \`${downloadUrl}\`.]\n[FILE_SAVED: ${filename} | ${downloadUrl}]`;
@@ -259,12 +228,9 @@ export function compactAndGuardToolOutput(
   }
 
   const compacted =
-    typeof parsed === 'object' && parsed !== null
-      ? compactJsonValue(parsed)
-      : parsed;
+    typeof parsed === 'object' && parsed !== null ? compactJsonValue(parsed) : parsed;
 
-  let serialized =
-    typeof compacted === 'string' ? compacted : JSON.stringify(compacted);
+  let serialized = typeof compacted === 'string' ? compacted : JSON.stringify(compacted);
 
   if (serialized.length > appConfig.compactor.maxToolOutputChars) {
     serialized = `${serialized.slice(
@@ -278,4 +244,3 @@ export function compactAndGuardToolOutput(
     llmString: `${serialized}${savedFileNotice}`,
   };
 }
-

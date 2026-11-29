@@ -59,10 +59,7 @@ export const DEFAULT_APP_RUNTIME_DEFAULTS: AppRuntimeDefaults = {
   llm: {
     baseUrl: 'https://openrouter.ai/api/v1',
     defaultModel: 'deepseek/deepseek-chat',
-    fallbackModels: [
-      'google/gemini-2.0-flash-001',
-      'meta-llama/llama-3.3-70b-instruct',
-    ],
+    fallbackModels: ['google/gemini-2.0-flash-001', 'meta-llama/llama-3.3-70b-instruct'],
     verifyTimeoutMs: 12000,
     maxModelIdLength: 160,
     maxRetries: 2,
@@ -150,10 +147,7 @@ function readYamlUrl(value: unknown, fallback: string): string {
   return cleaned ? cleaned.replace(/\/+$/, '') : fallback;
 }
 
-function readYamlStringArray(
-  value: unknown,
-  fallback: ReadonlyArray<string>
-): string[] {
+function readYamlStringArray(value: unknown, fallback: ReadonlyArray<string>): string[] {
   if (!Array.isArray(value)) return [...fallback];
   return value
     .map((item) => (typeof item === 'string' ? item.trim() : ''))
@@ -185,12 +179,7 @@ function readYamlInt(value: unknown, fallback: number, min = 1): number {
   return Number.isFinite(parsed) && parsed >= min ? parsed : fallback;
 }
 
-function readYamlFloat(
-  value: unknown,
-  fallback: number,
-  min = 0,
-  max?: number
-): number {
+function readYamlFloat(value: unknown, fallback: number, min = 0, max?: number): number {
   let parsed: number;
   if (typeof value === 'number') {
     parsed = value;
@@ -214,10 +203,7 @@ function resolveYamlFile(configDir: string, baseName: string): string | null {
   return null;
 }
 
-function parseYamlFile(
-  filePath: string,
-  env: ManifestEnv
-): Record<string, unknown> | null {
+function parseYamlFile(filePath: string, env: ManifestEnv): Record<string, unknown> | null {
   try {
     const raw = fs.readFileSync(filePath, 'utf-8');
     const parsed = yaml.load(raw);
@@ -231,11 +217,7 @@ function parseYamlFile(
     const resolved = resolveEnvTemplates(parsed, env);
     return isPlainObject(resolved) ? resolved : null;
   } catch (err) {
-    warnOnce(
-      `parse:${filePath}`,
-      `[Config] Failed to parse YAML manifest ${filePath}:`,
-      err
-    );
+    warnOnce(`parse:${filePath}`, `[Config] Failed to parse YAML manifest ${filePath}:`, err);
     return null;
   }
 }
@@ -252,15 +234,10 @@ export function clearAppManifestCache(): void {
 /**
  * Resolves the config manifest directory (`<cwd>/config` by default, or `CONFIG_DIR`).
  */
-export function getConfigDir(
-  cwd = process.cwd(),
-  env: ManifestEnv = process.env
-): string {
+export function getConfigDir(cwd = process.cwd(), env: ManifestEnv = process.env): string {
   const configured = optionalNonEmptyString(env.CONFIG_DIR);
   if (configured) {
-    return path.isAbsolute(configured)
-      ? path.normalize(configured)
-      : path.resolve(cwd, configured);
+    return path.isAbsolute(configured) ? path.normalize(configured) : path.resolve(cwd, configured);
   }
   return path.join(cwd, 'config');
 }
@@ -302,26 +279,14 @@ export function loadAppManifest(
     url: readYamlUrl(appSection.url, DEFAULT_APP_BRANDING.url),
     title: readYamlText(appSection.title, DEFAULT_APP_BRANDING.title),
     subtitle: readYamlText(appSection.subtitle, DEFAULT_APP_BRANDING.subtitle),
-    description: readYamlText(
-      appSection.description,
-      DEFAULT_APP_BRANDING.description
-    ),
+    description: readYamlText(appSection.description, DEFAULT_APP_BRANDING.description),
     openrouterTitle: readYamlText(
       appSection.openrouter_title,
       DEFAULT_APP_BRANDING.openrouterTitle
     ),
-    mcpClientName: readYamlText(
-      appSection.mcp_client_name,
-      DEFAULT_APP_BRANDING.mcpClientName
-    ),
-    serviceName: readYamlText(
-      appSection.service_name,
-      DEFAULT_APP_BRANDING.serviceName
-    ),
-    sandboxLabel: readYamlText(
-      appSection.sandbox_label,
-      DEFAULT_APP_BRANDING.sandboxLabel
-    ),
+    mcpClientName: readYamlText(appSection.mcp_client_name, DEFAULT_APP_BRANDING.mcpClientName),
+    serviceName: readYamlText(appSection.service_name, DEFAULT_APP_BRANDING.serviceName),
+    sandboxLabel: readYamlText(appSection.sandbox_label, DEFAULT_APP_BRANDING.sandboxLabel),
     chartAlt: readYamlText(appSection.chart_alt, DEFAULT_APP_BRANDING.chartAlt),
     storagePrefix: rawPrefix
       ? normalizeStoragePrefix(rawPrefix)
@@ -335,19 +300,15 @@ export function loadAppManifest(
   const schedulerSec = isPlainObject(parsed.scheduler) ? parsed.scheduler : {};
   const compactorSec = isPlainObject(parsed.compactor) ? parsed.compactor : {};
 
-  const rawDefaultRuntime = optionalNonEmptyString(
-    sandboxSec.default_runtime
-  )?.toLowerCase();
+  const rawDefaultRuntime = optionalNonEmptyString(sandboxSec.default_runtime)?.toLowerCase();
   const sandboxDefaultRuntime: 'bash' | 'python' =
     rawDefaultRuntime === 'python'
       ? 'python'
       : rawDefaultRuntime === 'bash'
-      ? 'bash'
-      : DEFAULT_APP_RUNTIME_DEFAULTS.sandbox.defaultRuntime;
+        ? 'bash'
+        : DEFAULT_APP_RUNTIME_DEFAULTS.sandbox.defaultRuntime;
 
-  const rawApproval = optionalNonEmptyString(
-    agentSec.default_approval_mode
-  )?.toLowerCase();
+  const rawApproval = optionalNonEmptyString(agentSec.default_approval_mode)?.toLowerCase();
   const defaultApprovalMode: ManifestApprovalMode =
     rawApproval === 'off' || rawApproval === 'all' || rawApproval === 'side_effects'
       ? rawApproval
@@ -358,26 +319,11 @@ export function loadAppManifest(
     llm: {
       baseUrl: readYamlUrl(llmSec.base_url, d.llm.baseUrl),
       defaultModel: readYamlText(llmSec.default_model, d.llm.defaultModel),
-      fallbackModels: readYamlStringArray(
-        llmSec.fallback_models,
-        d.llm.fallbackModels
-      ),
-      verifyTimeoutMs: readYamlInt(
-        llmSec.verify_timeout_ms,
-        d.llm.verifyTimeoutMs,
-        1000
-      ),
-      maxModelIdLength: readYamlInt(
-        llmSec.max_model_id_length,
-        d.llm.maxModelIdLength,
-        16
-      ),
+      fallbackModels: readYamlStringArray(llmSec.fallback_models, d.llm.fallbackModels),
+      verifyTimeoutMs: readYamlInt(llmSec.verify_timeout_ms, d.llm.verifyTimeoutMs, 1000),
+      maxModelIdLength: readYamlInt(llmSec.max_model_id_length, d.llm.maxModelIdLength, 16),
       maxRetries: readYamlInt(llmSec.max_retries, d.llm.maxRetries, 0),
-      retryBaseDelayMs: readYamlInt(
-        llmSec.retry_base_delay_ms,
-        d.llm.retryBaseDelayMs,
-        100
-      ),
+      retryBaseDelayMs: readYamlInt(llmSec.retry_base_delay_ms, d.llm.retryBaseDelayMs, 100),
     },
     sandbox: {
       defaultRuntime: sandboxDefaultRuntime,
@@ -386,38 +332,14 @@ export function loadAppManifest(
     mcp: {
       clientVersion: readYamlText(mcpSec.client_version, d.mcp.clientVersion),
       cacheTtlMs: readYamlInt(mcpSec.cache_ttl_ms, d.mcp.cacheTtlMs, 0),
-      connectTimeoutMs: readYamlInt(
-        mcpSec.connect_timeout_ms,
-        d.mcp.connectTimeoutMs,
-        500
-      ),
-      verifyTimeoutMs: readYamlInt(
-        mcpSec.verify_timeout_ms,
-        d.mcp.verifyTimeoutMs,
-        500
-      ),
+      connectTimeoutMs: readYamlInt(mcpSec.connect_timeout_ms, d.mcp.connectTimeoutMs, 500),
+      verifyTimeoutMs: readYamlInt(mcpSec.verify_timeout_ms, d.mcp.verifyTimeoutMs, 500),
     },
     agent: {
-      maxContextMessages: readYamlInt(
-        agentSec.max_context_messages,
-        d.agent.maxContextMessages,
-        1
-      ),
-      maxContextTokens: readYamlInt(
-        agentSec.max_context_tokens,
-        d.agent.maxContextTokens,
-        1000
-      ),
-      compactKeepRecent: readYamlInt(
-        agentSec.compact_keep_recent,
-        d.agent.compactKeepRecent,
-        2
-      ),
-      maxIterations: readYamlInt(
-        agentSec.max_iterations,
-        d.agent.maxIterations,
-        1
-      ),
+      maxContextMessages: readYamlInt(agentSec.max_context_messages, d.agent.maxContextMessages, 1),
+      maxContextTokens: readYamlInt(agentSec.max_context_tokens, d.agent.maxContextTokens, 1000),
+      compactKeepRecent: readYamlInt(agentSec.compact_keep_recent, d.agent.compactKeepRecent, 2),
+      maxIterations: readYamlInt(agentSec.max_iterations, d.agent.maxIterations, 1),
       defaultTemperature: readYamlFloat(
         agentSec.default_temperature,
         d.agent.defaultTemperature,
@@ -428,18 +350,10 @@ export function loadAppManifest(
     },
     scheduler: {
       enabled: readYamlBool(schedulerSec.enabled, d.scheduler.enabled),
-      tickIntervalMs: readYamlInt(
-        schedulerSec.tick_interval_ms,
-        d.scheduler.tickIntervalMs,
-        5000
-      ),
+      tickIntervalMs: readYamlInt(schedulerSec.tick_interval_ms, d.scheduler.tickIntervalMs, 5000),
     },
     compactor: {
-      maxArrayItems: readYamlInt(
-        compactorSec.max_array_items,
-        d.compactor.maxArrayItems,
-        1
-      ),
+      maxArrayItems: readYamlInt(compactorSec.max_array_items, d.compactor.maxArrayItems, 1),
       maxStringFieldLen: readYamlInt(
         compactorSec.max_string_len,
         d.compactor.maxStringFieldLen,
@@ -512,12 +426,9 @@ export function loadBuiltInToolsConfig(
     const cleanName = toolName.trim();
     if (!cleanName || !isPlainObject(rawEntry)) continue;
 
-    const enabled =
-      typeof rawEntry.enabled === 'boolean' ? rawEntry.enabled : undefined;
+    const enabled = typeof rawEntry.enabled === 'boolean' ? rawEntry.enabled : undefined;
     const requiresApproval =
-      typeof rawEntry.requires_approval === 'boolean'
-        ? rawEntry.requires_approval
-        : undefined;
+      typeof rawEntry.requires_approval === 'boolean' ? rawEntry.requires_approval : undefined;
     const description = optionalNonEmptyString(rawEntry.description);
 
     let parameters: Record<string, BuiltInToolParamOverride> | undefined;
@@ -538,9 +449,7 @@ export function loadBuiltInToolsConfig(
 
     result[cleanName] = {
       ...(enabled !== undefined ? { enabled } : {}),
-      ...(requiresApproval !== undefined
-        ? { requires_approval: requiresApproval }
-        : {}),
+      ...(requiresApproval !== undefined ? { requires_approval: requiresApproval } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(parameters !== undefined ? { parameters } : {}),
     };
@@ -599,12 +508,10 @@ export function applyToolOverrides<
       let propsChanged = false;
       const nextProps: Record<string, unknown> = { ...origProps };
 
-      for (const [paramName, paramOverride] of Object.entries(
-        override.parameters
-      )) {
+      for (const [paramName, paramOverride] of Object.entries(override.parameters)) {
         if (
           paramOverride.description &&
-          Object.prototype.hasOwnProperty.call(origProps, paramName) &&
+          Object.hasOwn(origProps, paramName) &&
           isPlainObject(origProps[paramName])
         ) {
           nextProps[paramName] = {

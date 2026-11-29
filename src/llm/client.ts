@@ -143,8 +143,7 @@ export async function createStreamWithRetryAndFallback(
           {
             model: modelId,
             messages: params.messages,
-            tools:
-              params.tools && params.tools.length > 0 ? params.tools : undefined,
+            tools: params.tools && params.tools.length > 0 ? params.tools : undefined,
             temperature: params.temperature,
             stream: true,
             stream_options: { include_usage: true },
@@ -161,7 +160,7 @@ export async function createStreamWithRetryAndFallback(
         const canRetry = isRetryableLlmError(err) && attempt < params.maxRetries;
         if (canRetry) {
           const jitter = Math.floor(Math.random() * 150);
-          const delayMs = params.baseDelayMs * Math.pow(2, attempt) + jitter;
+          const delayMs = params.baseDelayMs * 2 ** attempt + jitter;
           params.onStatus?.(
             `Temporary upstream error on ${modelId}; retrying (${attempt + 1}/${params.maxRetries}) in ${delayMs}ms...`
           );

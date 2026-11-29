@@ -61,7 +61,5 @@ export function formatShortModelName(modelId?: string): string {
   const clean = typeof modelId === 'string' ? modelId.trim() : '';
   if (!clean) return 'default';
   const slashIdx = clean.indexOf('/');
-  return slashIdx !== -1 && slashIdx < clean.length - 1
-    ? clean.slice(slashIdx + 1)
-    : clean;
+  return slashIdx !== -1 && slashIdx < clean.length - 1 ? clean.slice(slashIdx + 1) : clean;
 }

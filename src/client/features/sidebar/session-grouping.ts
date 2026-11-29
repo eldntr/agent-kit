@@ -44,17 +44,13 @@ export function getCleanAutomationSessionTitle(session: ChatSession): string {
   return title.trim();
 }
 
-export function getSessionDecision(
-  session: ChatSession
-): 'APPROVE' | 'REJECT' | null {
+export function getSessionDecision(session: ChatSession): 'APPROVE' | 'REJECT' | null {
   if (session.decision) {
     const upper = String(session.decision).toUpperCase();
     if (upper.startsWith('APPROV')) return 'APPROVE';
     if (upper.startsWith('REJECT')) return 'REJECT';
   }
-  const match = (session.title || '').match(
-    /\[(APPROVE|REJECT|APPROVED|REJECTED)\]/i
-  );
+  const match = (session.title || '').match(/\[(APPROVE|REJECT|APPROVED|REJECTED)\]/i);
   if (match) {
     const upper = match[1].toUpperCase();
     return upper.startsWith('APPROV') ? 'APPROVE' : 'REJECT';
@@ -73,9 +69,7 @@ export function partitionAndGroupSessions(
   searchQuery: string
 ): GroupedSessions {
   const q = searchQuery.trim().toLowerCase();
-  const filtered = q
-    ? sessions.filter((s) => (s.title || '').toLowerCase().includes(q))
-    : sessions;
+  const filtered = q ? sessions.filter((s) => (s.title || '').toLowerCase().includes(q)) : sessions;
 
   const automationSessions: ChatSession[] = [];
   const directSessions: ChatSession[] = [];

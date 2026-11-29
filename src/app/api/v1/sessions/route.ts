@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
 
@@ -16,10 +16,7 @@ export async function GET(req: NextRequest) {
       total: items.length,
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to list sessions' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: err?.message || 'Failed to list sessions' }, { status: 500 });
   }
 }
 
@@ -32,9 +29,7 @@ export async function POST(req: NextRequest) {
     }
 
     const initialModel =
-      typeof payload?.model === 'string' && payload.model.trim()
-        ? payload.model.trim()
-        : undefined;
+      typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined;
     const session = await ChatSessionRepository.createSession(
       payload?.title || 'New chat',
       payload?.id,

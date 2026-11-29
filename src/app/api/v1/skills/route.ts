@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { SkillsRepository } from '@/system/db/catalog-repo';
 
@@ -11,9 +11,7 @@ export async function GET(req: NextRequest) {
 
     const items = await SkillsRepository.listSkills(auth.userId);
     const hubSkills = items.filter((s) => s.is_system || s.is_public);
-    const mySkills = items.filter(
-      (s) => s.user_id === auth.userId && !s.is_system
-    );
+    const mySkills = items.filter((s) => s.user_id === auth.userId && !s.is_system);
 
     return NextResponse.json({
       skills: items,
@@ -22,10 +20,7 @@ export async function GET(req: NextRequest) {
       total: items.length,
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to list skills' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: err?.message || 'Failed to list skills' }, { status: 500 });
   }
 }
 
@@ -40,9 +35,6 @@ export async function POST(req: NextRequest) {
     const record = await SkillsRepository.createSkill(payload, auth.userId);
     return NextResponse.json(record);
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to create skill' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: err?.message || 'Failed to create skill' }, { status: 500 });
   }
 }

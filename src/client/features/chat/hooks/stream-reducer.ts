@@ -14,9 +14,7 @@ function makeBlockId(prefix: string, index: number): string {
   return `${prefix}-${Date.now()}-${index}`;
 }
 
-export function mapBackendMessages(
-  rawMessages: BackendRawMessage[] = []
-): ChatMessage[] {
+export function mapBackendMessages(rawMessages: BackendRawMessage[] = []): ChatMessage[] {
   return rawMessages.map((m) => {
     const mappedTools: ToolTraceItem[] = (m.tool_traces || []).map((t) => ({
       id: t.id,
@@ -27,8 +25,7 @@ export function mapBackendMessages(
     }));
     const mappedTodos: TodoItem[] = m.todos || [];
     const thoughtStr = Array.isArray(m.thoughts) ? m.thoughts.join('\n\n') : '';
-    const rawBlocks =
-      Array.isArray(m.blocks) && m.blocks.length > 0 ? m.blocks : null;
+    const rawBlocks = Array.isArray(m.blocks) && m.blocks.length > 0 ? m.blocks : null;
 
     const blocks: MessageBlock[] = [];
 
@@ -138,9 +135,7 @@ function updateAssistantMessage(
     if (session.id !== sessionId) return session;
     return {
       ...session,
-      messages: session.messages.map((msg) =>
-        msg.id === assistantId ? updater(msg) : msg
-      ),
+      messages: session.messages.map((msg) => (msg.id === assistantId ? updater(msg) : msg)),
     };
   });
 }
@@ -228,10 +223,7 @@ export function applyToolAction(
       });
     }
 
-    if (
-      toolName === 'manage_todos' &&
-      !nextBlocks.some((b) => b.type === 'todo')
-    ) {
+    if (toolName === 'manage_todos' && !nextBlocks.some((b) => b.type === 'todo')) {
       nextBlocks.push({ type: 'todo' });
     }
 
@@ -242,9 +234,7 @@ export function applyToolAction(
       if (runningIdx !== -1) {
         nextTodos[runningIdx].status = 'completed';
       }
-      const pendingIdx = nextTodos.findIndex(
-        (t) => !t.status || t.status === 'pending'
-      );
+      const pendingIdx = nextTodos.findIndex((t) => !t.status || t.status === 'pending');
       if (pendingIdx !== -1) {
         nextTodos[pendingIdx].status = 'in_progress';
       }
@@ -329,9 +319,7 @@ export function applyMemoryUpdate(
   sessionId: string,
   memoryList: string[]
 ): ChatSession[] {
-  return sessions.map((s) =>
-    s.id === sessionId ? { ...s, memory: memoryList } : s
-  );
+  return sessions.map((s) => (s.id === sessionId ? { ...s, memory: memoryList } : s));
 }
 
 export function applyStatusUpdate(
@@ -415,9 +403,7 @@ export function applyAnswerDelta(
     }
 
     const blocks: MessageBlock[] = prevBlocks.map((b) =>
-      b.type === 'reasoning_step' && b.status === 'running'
-        ? { ...b, status: 'done' }
-        : b
+      b.type === 'reasoning_step' && b.status === 'running' ? { ...b, status: 'done' } : b
     );
 
     const last = blocks[blocks.length - 1];

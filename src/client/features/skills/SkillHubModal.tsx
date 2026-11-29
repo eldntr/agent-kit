@@ -33,8 +33,7 @@ export default function SkillHubModal({
     { id: 'my_skills', label: `My Skills (${hub.mySkillsCount})` },
   ];
 
-  const activeList =
-    hub.activeTab === 'hub' ? hub.displayedHub : hub.displayedMy;
+  const activeList = hub.activeTab === 'hub' ? hub.displayedHub : hub.displayedMy;
 
   return (
     <>
@@ -154,9 +153,7 @@ export default function SkillHubModal({
             values={hub.formValues}
             isEditing={Boolean(hub.editingSkillId)}
             isSubmitting={hub.isSubmitting}
-            onChange={(patch) =>
-              hub.setFormValues((prev) => ({ ...prev, ...patch }))
-            }
+            onChange={(patch) => hub.setFormValues((prev) => ({ ...prev, ...patch }))}
             onCancel={hub.cancelEditor}
             onSubmit={hub.saveSkill}
           />

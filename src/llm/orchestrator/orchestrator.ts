@@ -8,20 +8,12 @@
  * - Multimodal attachments + bounded single-level sub-agent delegation
  * - Token usage & cost observability
  */
-import OpenAI from 'openai';
+import type OpenAI from 'openai';
 import { getBuiltInToolsConfig } from '../../system/config/app-manifest';
 import { appConfig } from '../../system/config/env';
 import { ChatSessionRepository } from '../../system/db/chat-repo';
-import {
-  createPendingApproval,
-  doesToolRequireApproval,
-  type ApprovalMode,
-} from '../approval';
-import {
-  createOpenAIClient,
-  createStreamWithRetryAndFallback,
-  isAbortError,
-} from '../client';
+import { createPendingApproval, doesToolRequireApproval, type ApprovalMode } from '../approval';
+import { createOpenAIClient, createStreamWithRetryAndFallback, isAbortError } from '../client';
 import { compactConversationHistory } from '../compactor';
 import {
   executeMcpToolCall,
@@ -30,10 +22,7 @@ import {
   type MCPToolEntry,
 } from '../mcp/client-manager';
 import { compactAndGuardToolOutput } from '../mcp/compactor';
-import {
-  buildSessionAndBuiltinTools,
-  type AgentToolDefinition,
-} from '../tools';
+import { buildSessionAndBuiltinTools, type AgentToolDefinition } from '../tools';
 import {
   DEFAULT_TITLES,
   type AgentEvent,
@@ -56,8 +45,7 @@ export async function* streamAgentChat(
   signal?: AbortSignal
 ): AsyncGenerator<AgentEvent, void, unknown> {
   const startedAt = Date.now();
-  const effUserId =
-    (payload.user_id || headerUserId || 'default').trim() || 'default';
+  const effUserId = (payload.user_id || headerUserId || 'default').trim() || 'default';
   const sessionId = payload.session_id;
   const depth = typeof payload.depth === 'number' ? payload.depth : 0;
 
@@ -73,9 +61,7 @@ export async function* streamAgentChat(
       const prior = stored
         .filter((m) => m.content)
         .map((m) => ({ role: m.role, content: m.content }));
-      history = [...prior, ...incoming].slice(
-        -appConfig.agent.maxContextMessages * 2
-      );
+      history = [...prior, ...incoming].slice(-appConfig.agent.maxContextMessages * 2);
     }
   }
 
@@ -99,13 +85,10 @@ export async function* streamAgentChat(
     }
   }
 
-  const requestedModel =
-    payload.model?.trim() || sessionModel?.trim() || undefined;
+  const requestedModel = payload.model?.trim() || sessionModel?.trim() || undefined;
   const { model: defaultModel, client } = createOpenAIClient();
   const effModel = requestedModel || defaultModel;
-  const shouldPersistSessionModel = Boolean(
-    sessionId && (payload.model?.trim() || !sessionModel)
-  );
+  const shouldPersistSessionModel = Boolean(sessionId && (payload.model?.trim() || !sessionModel));
   const approvalMode: ApprovalMode =
     payload.approval_mode === 'off' ||
     payload.approval_mode === 'all' ||
@@ -115,11 +98,7 @@ export async function* streamAgentChat(
 
   // 3. Persist incoming user turn and auto-title new sessions
   let persistedTurn = false;
-  if (
-    sessionId &&
-    incoming.length > 0 &&
-    incoming[incoming.length - 1].role === 'user'
-  ) {
+  if (sessionId && incoming.length > 0 && incoming[incoming.length - 1].role === 'user') {
     try {
       const userText = incoming[incoming.length - 1].content;
       const session = await ChatSessionRepository.ensureSession(
@@ -152,12 +131,7 @@ export async function* streamAgentChat(
     }
   }
 
-  if (
-    !persistedTurn &&
-    sessionId &&
-    sessionExistsInDb &&
-    shouldPersistSessionModel
-  ) {
+  if (!persistedTurn && sessionId && sessionExistsInDb && shouldPersistSessionModel) {
     await ChatSessionRepository.updateSession(sessionId, {
       model: effModel,
     }).catch((err) => console.warn('Failed to persist session model:', err));
@@ -187,19 +161,17 @@ export async function* streamAgentChat(
   }
 
   // 5. Build System Prompt + Session Memory + Long-Term User Memory + Matched Skills
-  const latestUserText =
-    history.length > 0 ? history[history.length - 1].content || '' : '';
-  const { basePrompt, contextBlocks, hasMatchedSkills } =
-    await buildSystemPromptSection({
-      systemPrompt: payload.system_prompt,
-      customRules: payload.custom_rules,
-      sessionMemory,
-      userId: effUserId,
-      attachmentContextNote,
-      extraContext: payload.extra_context,
-      latestUserText,
-      activeSkills: payload.active_skills,
-    });
+  const latestUserText = history.length > 0 ? history[history.length - 1].content || '' : '';
+  const { basePrompt, contextBlocks, hasMatchedSkills } = await buildSystemPromptSection({
+    systemPrompt: payload.system_prompt,
+    customRules: payload.custom_rules,
+    sessionMemory,
+    userId: effUserId,
+    attachmentContextNote,
+    extraContext: payload.extra_context,
+    latestUserText,
+    activeSkills: payload.active_skills,
+  });
 
   // 6. Gather Session Tools (with bounded sub-agent runner) + MCP Tools
   const subagentRunner =
@@ -236,8 +208,7 @@ export async function* streamAgentChat(
             }
           }
           return {
-            answer:
-              answer.trim() || '(Sub-agent completed without text output)',
+            answer: answer.trim() || '(Sub-agent completed without text output)',
             model: subUsage?.model || subParams.model || effModel,
             usage: subUsage,
           };
@@ -319,21 +290,20 @@ export async function* streamAgentChat(
       if (signal?.aborted) break;
 
       const statusNotices: string[] = [];
-      const { stream, modelUsed, fallbackUsed } =
-        await createStreamWithRetryAndFallback({
-          client,
-          primaryModel: effModel,
-          fallbackModels,
-          messages: llmMessages,
-          tools: openAiTools,
-          temperature: effTemp,
-          signal,
-          maxRetries: appConfig.llm.maxRetries,
-          baseDelayMs: appConfig.llm.retryBaseDelayMs,
-          onStatus: (msg) => {
-            statusNotices.push(msg);
-          },
-        });
+      const { stream, modelUsed, fallbackUsed } = await createStreamWithRetryAndFallback({
+        client,
+        primaryModel: effModel,
+        fallbackModels,
+        messages: llmMessages,
+        tools: openAiTools,
+        temperature: effTemp,
+        signal,
+        maxRetries: appConfig.llm.maxRetries,
+        baseDelayMs: appConfig.llm.retryBaseDelayMs,
+        onStatus: (msg) => {
+          statusNotices.push(msg);
+        },
+      });
 
       activeModelUsed = modelUsed;
       if (fallbackUsed) usedFallback = true;
@@ -343,10 +313,7 @@ export async function* streamAgentChat(
 
       const parser = new StreamTagParser();
       let assistantText = '';
-      const toolCallsMap = new Map<
-        number,
-        { id: string; name: string; arguments: string }
-      >();
+      const toolCallsMap = new Map<number, { id: string; name: string; arguments: string }>();
 
       const routeInitialSkillPlanToThought =
         iter === 0 && hasMatchedSkills && openAiTools.length > 0;
@@ -474,11 +441,7 @@ export async function* streamAgentChat(
           id: tc.id,
         };
 
-        if (
-          tc.name !== 'manage_todos' &&
-          accumulator.collectedTodos.length > 0 &&
-          tIdx === 0
-        ) {
+        if (tc.name !== 'manage_todos' && accumulator.collectedTodos.length > 0 && tIdx === 0) {
           const runningIdx = accumulator.collectedTodos.findIndex(
             (t) => t.status === 'in_progress'
           );
@@ -492,10 +455,7 @@ export async function* streamAgentChat(
             accumulator.collectedTodos[pendingIdx].status = 'in_progress';
           }
           if (sessionId) {
-            await ChatSessionRepository.updateTodos(
-              sessionId,
-              accumulator.collectedTodos
-            );
+            await ChatSessionRepository.updateTodos(sessionId, accumulator.collectedTodos);
           }
           yield { step: 'todo', todos: [...accumulator.collectedTodos] };
         }
@@ -505,8 +465,7 @@ export async function* streamAgentChat(
         const needsApproval = doesToolRequireApproval({
           toolName: tc.name,
           mode: approvalMode,
-          explicitRequiresApproval:
-            builtInToolOverrides[tc.name]?.requires_approval,
+          explicitRequiresApproval: builtInToolOverrides[tc.name]?.requires_approval,
         });
 
         if (needsApproval) {
@@ -540,9 +499,7 @@ export async function* streamAgentChat(
             rejectedOutput = JSON.stringify({
               rejected_by_user: true,
               tool: tc.name,
-              note:
-                decision.note ||
-                'Tool execution was rejected by user policy/approval.',
+              note: decision.note || 'Tool execution was rejected by user policy/approval.',
             });
           }
         }
@@ -572,10 +529,7 @@ export async function* streamAgentChat(
         let parsedDict: any = null;
         if (typeof toolOutput === 'object' && toolOutput !== null) {
           parsedDict = toolOutput;
-        } else if (
-          typeof toolOutput === 'string' &&
-          toolOutput.trim().startsWith('{')
-        ) {
+        } else if (typeof toolOutput === 'string' && toolOutput.trim().startsWith('{')) {
           try {
             parsedDict = JSON.parse(toolOutput);
           } catch {
@@ -584,16 +538,10 @@ export async function* streamAgentChat(
         }
 
         if (parsedDict && typeof parsedDict === 'object') {
-          if (
-            parsedDict.type === 'todo_list' &&
-            Array.isArray(parsedDict.todos)
-          ) {
+          if (parsedDict.type === 'todo_list' && Array.isArray(parsedDict.todos)) {
             accumulator.collectedTodos = parsedDict.todos;
             yield { step: 'todo', todos: parsedDict.todos };
-          } else if (
-            parsedDict.type === 'session_memory' &&
-            Array.isArray(parsedDict.memory)
-          ) {
+          } else if (parsedDict.type === 'session_memory' && Array.isArray(parsedDict.memory)) {
             yield { step: 'memory', memory: parsedDict.memory };
           }
         }
@@ -606,16 +554,9 @@ export async function* streamAgentChat(
           effUserId
         );
 
-        accumulator.updateToolObservation(
-          tc.id,
-          compactedOutput,
-          isLastInBatch
-        );
+        accumulator.updateToolObservation(tc.id, compactedOutput, isLastInBatch);
 
-        if (
-          tc.name !== 'manage_todos' &&
-          accumulator.collectedTodos.length > 0
-        ) {
+        if (tc.name !== 'manage_todos' && accumulator.collectedTodos.length > 0) {
           const inProgressIdx = accumulator.collectedTodos.findIndex(
             (t) => t.status === 'in_progress'
           );
@@ -628,10 +569,7 @@ export async function* streamAgentChat(
               accumulator.collectedTodos[nextPending].status = 'in_progress';
             }
             if (sessionId) {
-              await ChatSessionRepository.updateTodos(
-                sessionId,
-                accumulator.collectedTodos
-              );
+              await ChatSessionRepository.updateTodos(sessionId, accumulator.collectedTodos);
             }
             yield { step: 'todo', todos: [...accumulator.collectedTodos] };
           }
@@ -662,10 +600,7 @@ export async function* streamAgentChat(
         status: 'completed',
       }));
       if (sessionId) {
-        await ChatSessionRepository.updateTodos(
-          sessionId,
-          accumulator.collectedTodos
-        );
+        await ChatSessionRepository.updateTodos(sessionId, accumulator.collectedTodos);
       }
       yield { step: 'todo', todos: accumulator.collectedTodos };
     }
