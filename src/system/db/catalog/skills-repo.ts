@@ -74,7 +74,7 @@ export class SkillsRepository {
   static async createSkill(data: Partial<SkillRecord>, userId = 'default'): Promise<SkillRecord> {
     const db = await getDb();
     const now = utcNowIso();
-    const effUser = (data.user_id || userId || 'default').trim() || 'default';
+    const effUser = (userId || 'default').trim() || 'default';
     const cleanName = String(data.name || 'custom_skill')
       .trim()
       .toLowerCase()

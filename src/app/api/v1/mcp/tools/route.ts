@@ -1,11 +1,17 @@
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
+import { resolveRequestAuth } from '@/system/auth';
 import { getSystemMcpTools, getMcpServerStatus } from '@/llm/mcp/client-manager';
 import { buildSessionAndBuiltinTools } from '@/llm/tools';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const auth = await resolveRequestAuth(req);
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
     const [mcpTools, servers] = await Promise.all([getSystemMcpTools(), getMcpServerStatus()]);
-    const localTools = buildSessionAndBuiltinTools('status-check', 'default');
+    const localTools = buildSessionAndBuiltinTools('status-check', auth.userId);
 
     const toolsSummary = [
       ...localTools.map((t) => ({

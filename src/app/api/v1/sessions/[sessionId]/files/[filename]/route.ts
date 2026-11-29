@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
-import { SessionFilesRepository } from '@/system/db/chat-repo';
+import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
 
 function getContentType(filename: string, fileType?: string): string {
   const ext = (filename.split('.').pop() || fileType || '').toLowerCase();
@@ -32,6 +32,11 @@ export async function GET(
     const { sessionId, filename } = await context.params;
     if (!sessionId || !filename) {
       return NextResponse.json({ error: 'Session ID and filename are required' }, { status: 400 });
+    }
+
+    const session = await ChatSessionRepository.getSession(sessionId);
+    if (session && String(session.user_id || 'default') !== auth.userId) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     const decodedFilename = decodeURIComponent(filename);
@@ -83,6 +88,11 @@ export async function DELETE(
     const { sessionId, filename } = await context.params;
     if (!sessionId || !filename) {
       return NextResponse.json({ error: 'Session ID and filename are required' }, { status: 400 });
+    }
+
+    const session = await ChatSessionRepository.getSession(sessionId);
+    if (session && String(session.user_id || 'default') !== auth.userId) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     const decodedFilename = decodeURIComponent(filename);

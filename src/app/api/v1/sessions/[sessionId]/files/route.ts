@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
-import { SessionFilesRepository } from '@/system/db/chat-repo';
+import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
 import { syncFileToSandbox } from '@/system/sandbox/runner';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
@@ -13,6 +13,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
     const { sessionId } = await context.params;
     if (!sessionId) {
       return NextResponse.json({ error: 'Session ID is required' }, { status: 400 });
+    }
+
+    const session = await ChatSessionRepository.getSession(sessionId);
+    if (session && String(session.user_id || 'default') !== auth.userId) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     const files = await SessionFilesRepository.listFiles(sessionId, auth.userId);
@@ -44,6 +49,11 @@ export async function POST(req: NextRequest, context: { params: Promise<{ sessio
         { error: 'Session ID, filename, and content are required' },
         { status: 400 }
       );
+    }
+
+    const session = await ChatSessionRepository.getSession(sessionId);
+    if (session && String(session.user_id || 'default') !== auth.userId) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     const encoding = body.encoding === 'base64' ? 'base64' : 'utf8';

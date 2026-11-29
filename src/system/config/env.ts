@@ -56,11 +56,23 @@ export interface GraderConfig {
   readonly scheduler: {
     readonly enabled: boolean;
     readonly tickIntervalMs: number;
+    readonly maxConcurrentRuns: number;
+    readonly runTimeoutMs: number;
   };
   readonly compactor: {
     readonly maxArrayItems: number;
     readonly maxStringFieldLen: number;
     readonly maxToolOutputChars: number;
+  };
+  readonly redis: {
+    readonly url: string;
+    readonly keyPrefix: string;
+  };
+  readonly security: {
+    readonly encryptionKey: string;
+    readonly trustedProxyHops: number;
+    readonly allowPrivateOutboundUrls: boolean;
+    readonly adminUsers: ReadonlyArray<string>;
   };
 }
 
@@ -103,6 +115,18 @@ function readFloat(env: EnvMap, key: string, fallback: number, min = 0, max?: nu
 
 export type AppConfig = GraderConfig;
 
+declare global {
+  // eslint-disable-next-line no-var
+  var _agentKitEphemeralAuthSecret: string | undefined;
+}
+
+function getOrGenerateDevAuthSecret(): string {
+  if (!global._agentKitEphemeralAuthSecret) {
+    global._agentKitEphemeralAuthSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return global._agentKitEphemeralAuthSecret;
+}
+
 /**
  * Loads typed runtime configuration from environment secrets/URLs and `config/app.yaml` defaults.
  */
@@ -120,10 +144,14 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
   const databaseName = readString(env, 'MONGODB_DB', 'decision_agent');
 
   const explicitAuthSecret = readString(env, 'AUTH_SECRET', '');
-  const derivedFallbackSecret = crypto
-    .createHmac('sha256', 'agent-kit-session-secret')
-    .update(`${mongoUri}:${databaseName}:${app.id}`)
-    .digest('hex');
+  const isProdRuntime =
+    env.NODE_ENV === 'production' && env.NEXT_PHASE !== 'phase-production-build';
+  if (isProdRuntime && explicitAuthSecret.length < 32) {
+    throw new Error(
+      'AUTH_SECRET must be set to a random string of at least 32 characters in production.'
+    );
+  }
+  const sessionSecret = explicitAuthSecret || getOrGenerateDevAuthSecret();
 
   const fallbackModelsRaw = readString(env, 'LLM_FALLBACK_MODELS', '');
   const fallbackModels = fallbackModelsRaw
@@ -133,10 +161,18 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
         .filter(Boolean)
     : [...defaults.llm.fallbackModels];
 
+  const adminUsersRaw = readString(env, 'ADMIN_USERS', '');
+  const adminUsers = adminUsersRaw
+    ? adminUsersRaw
+        .split(',')
+        .map((u) => u.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+
   return {
     app,
     auth: {
-      sessionSecret: explicitAuthSecret || derivedFallbackSecret,
+      sessionSecret,
       requireLogin: readBool(env, 'AUTH_REQUIRE_LOGIN', false),
       sessionTtlSeconds: readInt(env, 'AUTH_SESSION_TTL_SECONDS', 7 * 24 * 60 * 60, 300),
     },
@@ -200,6 +236,8 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
         defaults.scheduler.tickIntervalMs,
         5000
       ),
+      maxConcurrentRuns: readInt(env, 'SCHEDULER_MAX_CONCURRENT_RUNS', 5, 1),
+      runTimeoutMs: readInt(env, 'SCHEDULER_RUN_TIMEOUT_MS', 180_000, 5000),
     },
     compactor: {
       maxArrayItems: readInt(env, 'COMPACTOR_MAX_ARRAY_ITEMS', defaults.compactor.maxArrayItems, 1),
@@ -215,6 +253,16 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
         defaults.compactor.maxToolOutputChars,
         500
       ),
+    },
+    redis: {
+      url: readString(env, 'REDIS_URL', ''),
+      keyPrefix: readString(env, 'REDIS_KEY_PREFIX', 'agent_kit:'),
+    },
+    security: {
+      encryptionKey: readString(env, 'ENCRYPTION_KEY', ''),
+      trustedProxyHops: readInt(env, 'TRUSTED_PROXY_HOPS', 0, 0),
+      allowPrivateOutboundUrls: readBool(env, 'ALLOW_PRIVATE_OUTBOUND_URLS', false),
+      adminUsers,
     },
   };
 }

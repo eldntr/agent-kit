@@ -128,8 +128,10 @@ describe('cron matcher & generic pluggable automations', () => {
         custom_field: 'from-skill',
       };
 
+      const publicDnsLookup = async () => [{ address: '93.184.216.34', family: 4 }];
       const res = await runAutomationPostPlugins({
         plugins,
+        dnsLookup: publicDnsLookup,
         automation: auto,
         prompt: 'Evaluate ticket #101',
         body: { metadata: { source: 'api' } },

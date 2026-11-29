@@ -1,5 +1,8 @@
 import type { AutomationRecord } from '../db/automation-repo';
 import { ServicesRepository } from '../db/catalog-repo';
+import { assertSafeOutboundUrl } from '../security/ssrf';
+
+const BLOCKED_WEBHOOK_SERVICES = new Set(['sandbox', 'serp']);
 
 export interface AutomationPostPluginContext {
   automation: AutomationRecord;
@@ -90,14 +93,36 @@ export function resolveAutomationPlugins(
 
 async function dispatchGenericWebhook(
   target: string,
-  ctx: AutomationPostPluginContext
+  ctx: AutomationPostPluginContext,
+  dnsLookup?: Parameters<typeof assertSafeOutboundUrl>[1] extends infer O
+    ? O extends { dnsLookup?: infer D }
+      ? D
+      : never
+    : never
 ): Promise<WebhookDispatchResult> {
   let endpoint = '';
   let timeoutMs = 10000;
 
   if (/^https?:\/\//i.test(target)) {
-    endpoint = target;
+    try {
+      const safeUrl = await assertSafeOutboundUrl(target, dnsLookup ? { dnsLookup } : undefined);
+      endpoint = safeUrl.toString();
+    } catch (err: unknown) {
+      return {
+        target,
+        dispatched: false,
+        error: err instanceof Error ? err.message : 'Blocked unsafe webhook URL',
+      };
+    }
   } else {
+    const cleanTarget = target.trim().toLowerCase();
+    if (BLOCKED_WEBHOOK_SERVICES.has(cleanTarget)) {
+      return {
+        target,
+        dispatched: false,
+        error: `Service '${target}' cannot be invoked as a webhook sink`,
+      };
+    }
     const service = await ServicesRepository.getService(target);
     if (!service || !service.url) {
       return {
@@ -135,6 +160,7 @@ async function dispatchGenericWebhook(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
 
@@ -171,9 +197,13 @@ async function dispatchGenericWebhook(
 export async function runAutomationPostPlugins(
   params: {
     plugins: Set<string>;
+    dnsLookup?: (
+      hostname: string,
+      options: { all: true }
+    ) => Promise<Array<{ address: string; family: number }>>;
   } & AutomationPostPluginContext
 ): Promise<PostPluginResult> {
-  const { plugins, ...ctx } = params;
+  const { plugins, dnsLookup, ...ctx } = params;
 
   if (
     plugins.size === 0 ||
@@ -196,7 +226,7 @@ export async function runAutomationPostPlugins(
     if (pluginName.startsWith('webhook:')) {
       const target = pluginName.slice('webhook:'.length).trim();
       if (!target) continue;
-      const result = await dispatchGenericWebhook(target, ctx);
+      const result = await dispatchGenericWebhook(target, ctx, dnsLookup);
       dispatches.push(result);
     }
   }

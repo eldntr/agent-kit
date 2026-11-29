@@ -26,16 +26,6 @@ export async function* loadTurnSessionContext(params: {
   const incoming = Array.isArray(payload.messages) ? payload.messages : [];
   let history = incoming.slice(-appConfig.agent.maxContextMessages);
 
-  if (sessionId && incoming.length <= 1) {
-    const stored = await ChatSessionRepository.getMessages(sessionId);
-    if (stored.length > 0) {
-      const prior = stored
-        .filter((m) => m.content)
-        .map((m) => ({ role: m.role, content: m.content }));
-      history = [...prior, ...incoming].slice(-appConfig.agent.maxContextMessages * 2);
-    }
-  }
-
   let sessionMemory: string[] = [];
   let sessionModel: string | undefined;
   let sessionExistsInDb = false;
@@ -43,6 +33,10 @@ export async function* loadTurnSessionContext(params: {
   if (sessionId) {
     const sessionRec = await ChatSessionRepository.getSession(sessionId);
     if (sessionRec) {
+      const ownerId = String(sessionRec.user_id || 'default').trim() || 'default';
+      if (ownerId !== effUserId) {
+        throw new Error('Forbidden: session belongs to another user');
+      }
       sessionExistsInDb = true;
       if (sessionRec.memory) {
         sessionMemory = [...sessionRec.memory];
@@ -53,6 +47,16 @@ export async function* loadTurnSessionContext(params: {
       if (typeof sessionRec.model === 'string' && sessionRec.model.trim()) {
         sessionModel = sessionRec.model.trim();
       }
+    }
+  }
+
+  if (sessionId && incoming.length <= 1) {
+    const stored = await ChatSessionRepository.getMessages(sessionId);
+    if (stored.length > 0) {
+      const prior = stored
+        .filter((m) => m.content)
+        .map((m) => ({ role: m.role, content: m.content }));
+      history = [...prior, ...incoming].slice(-appConfig.agent.maxContextMessages * 2);
     }
   }
 

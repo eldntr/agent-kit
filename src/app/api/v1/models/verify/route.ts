@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
 import { createOpenAIClient } from '@/llm/client';
 
@@ -15,6 +16,11 @@ function sanitizeErrorMessage(raw: string): string {
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
   try {
+    const auth = await resolveRequestAuth(req);
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
     const body = (await req.json().catch(() => ({}))) as VerifyModelBody;
     const cleanModel = typeof body?.model === 'string' ? body.model.trim() : '';
 

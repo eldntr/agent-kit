@@ -1,5 +1,14 @@
 import crypto from 'crypto';
+import { promisify } from 'util';
+import { appConfig } from '../config/env';
 import { getDb, utcNowIso } from './connection';
+
+const scryptAsync = promisify(crypto.scrypt) as (
+  password: string | Buffer,
+  salt: string | Buffer,
+  keylen: number,
+  options?: crypto.ScryptOptions
+) => Promise<Buffer>;
 
 export interface UserRecord {
   id: string;
@@ -23,8 +32,9 @@ export interface ApiKeyRecord {
 }
 
 export class UserRepository {
-  private static hashPassword(password: string, salt: string): string {
-    return crypto.scryptSync(password, salt, 32).toString('hex');
+  private static async hashPassword(password: string, salt: string): Promise<string> {
+    const derived = await scryptAsync(password, salt, 32, { N: 16384, r: 8, p: 1 });
+    return derived.toString('hex');
   }
 
   private static verifyHash(computedHex: string, storedHex: string): boolean {
@@ -39,12 +49,23 @@ export class UserRepository {
     return crypto.timingSafeEqual(a, b);
   }
 
+  private static isDefaultLoginDisabled(): boolean {
+    return process.env.NODE_ENV === 'production' || appConfig.auth.requireLogin;
+  }
+
   static async ensureDefaultUser(): Promise<void> {
+    if (this.isDefaultLoginDisabled()) {
+      return;
+    }
     const db = await getDb();
     const existing = await db.collection('users').findOne({ username: 'default' });
     if (!existing) {
       const salt = crypto.randomBytes(16).toString('hex');
-      const hash = this.hashPassword('default', salt);
+      const randomPassword = crypto.randomBytes(24).toString('hex');
+      const hash = await this.hashPassword(
+        process.env.NODE_ENV === 'test' ? 'default' : randomPassword,
+        salt
+      );
       const now = utcNowIso();
       await db.collection('users').insertOne({
         id: 'user_default',
@@ -74,8 +95,11 @@ export class UserRepository {
     if (!cleanUsername || cleanUsername.length < 3) {
       throw new Error('Username must be at least 3 characters (letters, numbers, underscores)');
     }
-    if (!params.password || params.password.length < 4) {
-      throw new Error('Password must be at least 4 characters');
+    if (cleanUsername === 'default') {
+      throw new Error("Username 'default' is reserved");
+    }
+    if (!params.password || params.password.length < 8) {
+      throw new Error('Password must be at least 8 characters');
     }
 
     const existing = await db.collection('users').findOne({ username: cleanUsername });
@@ -84,7 +108,7 @@ export class UserRepository {
     }
 
     const salt = crypto.randomBytes(16).toString('hex');
-    const hash = this.hashPassword(params.password, salt);
+    const hash = await this.hashPassword(params.password, salt);
     const now = utcNowIso();
     const userId = `user_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
@@ -112,8 +136,8 @@ export class UserRepository {
       .trim()
       .toLowerCase();
 
-    if (cleanUsername === 'default') {
-      await this.ensureDefaultUser();
+    if (cleanUsername === 'default' && this.isDefaultLoginDisabled()) {
+      throw new Error('Invalid username or password');
     }
 
     const user = await db.collection('users').findOne({ username: cleanUsername });
@@ -121,7 +145,7 @@ export class UserRepository {
       throw new Error('Invalid username or password');
     }
 
-    const computedHash = this.hashPassword(params.password, user.salt);
+    const computedHash = await this.hashPassword(params.password, user.salt);
     if (!this.verifyHash(computedHash, user.password_hash)) {
       throw new Error('Invalid username or password');
     }
@@ -147,9 +171,14 @@ export class UserRepository {
     });
 
     if (!user) {
-      if (clean === 'default') {
-        await this.ensureDefaultUser();
-        return this.getUser('default');
+      if (clean === 'default' && !this.isDefaultLoginDisabled()) {
+        return {
+          id: 'user_default',
+          username: 'default',
+          name: 'Default Workspace',
+          created_at: '',
+          updated_at: '',
+        };
       }
       return null;
     }

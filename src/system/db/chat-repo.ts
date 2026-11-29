@@ -196,11 +196,23 @@ export class ChatSessionRepository {
     metadata?: Record<string, any>
   ): Promise<any> {
     const db = await getDb();
+    const effUser = normalizeUserId(userId);
     const now = utcNowIso();
     const sid = sessionId || crypto.randomUUID();
+
+    if (sessionId) {
+      const existing = await ChatSessionRepository.getSession(sid);
+      if (existing) {
+        if (normalizeUserId(existing.user_id) !== effUser) {
+          throw new Error('Session ID already exists');
+        }
+        return existing;
+      }
+    }
+
     const record = {
       id: sid,
-      user_id: userId,
+      user_id: effUser,
       title,
       memory: [],
       todos: [],
@@ -213,7 +225,11 @@ export class ChatSessionRepository {
     await db
       .collection('sessions')
       .updateOne({ id: sid }, { $setOnInsert: record }, { upsert: true });
-    return (await ChatSessionRepository.getSession(sid)) || record;
+    const created = await ChatSessionRepository.getSession(sid);
+    if (created && normalizeUserId(created.user_id) !== effUser) {
+      throw new Error('Session ID already exists');
+    }
+    return created || record;
   }
 
   static async ensureSession(
@@ -222,14 +238,18 @@ export class ChatSessionRepository {
     userId = 'default',
     metadata?: Record<string, any>
   ): Promise<any> {
+    const effUser = normalizeUserId(userId);
     const existing = await ChatSessionRepository.getSession(sessionId);
     if (existing) {
+      if (normalizeUserId(existing.user_id) !== effUser) {
+        throw new Error('Forbidden: session belongs to another account');
+      }
       if (metadata && Object.keys(metadata).length > 0) {
         await ChatSessionRepository.updateSession(sessionId, metadata);
       }
       return existing;
     }
-    return ChatSessionRepository.createSession(title, sessionId, userId, metadata);
+    return ChatSessionRepository.createSession(title, sessionId, effUser, metadata);
   }
 
   static async updateSession(sessionId: string, patch: Record<string, any>): Promise<void> {
@@ -285,9 +305,13 @@ export class ChatSessionRepository {
 
   static async deleteSession(sessionId: string, userId?: string): Promise<boolean> {
     const existing = await ChatSessionRepository.getSession(sessionId);
-    const ownerId = String(existing?.user_id || userId || 'default').trim() || 'default';
-    await cleanupSessionSandbox(sessionId, ownerId).catch(() => {});
-    await SessionFilesRepository.deleteSessionFiles(sessionId, ownerId).catch(() => {});
+    if (!existing) return false;
+    const existingOwner = normalizeUserId(existing.user_id);
+    if (userId !== undefined && existingOwner !== normalizeUserId(userId)) {
+      return false;
+    }
+    await cleanupSessionSandbox(sessionId, existingOwner).catch(() => {});
+    await SessionFilesRepository.deleteSessionFiles(sessionId, existingOwner).catch(() => {});
     const db = await getDb();
     const res = await db.collection('sessions').deleteOne({ id: sessionId });
     await db.collection('messages').deleteMany({ session_id: sessionId });

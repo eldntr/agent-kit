@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { MCPServerRepository } from '@/system/db/catalog-repo';
+import { assertSafeOutboundUrl } from '@/system/security/ssrf';
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,6 +29,13 @@ export async function POST(req: NextRequest) {
     const auth = await resolveRequestAuth(req, payload?.user_id);
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
+    try {
+      await assertSafeOutboundUrl(String(payload?.url || ''));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Invalid MCP server URL';
+      return NextResponse.json({ error: msg }, { status: 400 });
     }
 
     const record = await MCPServerRepository.createServer(payload, auth.userId);

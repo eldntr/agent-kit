@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
+import { assertSafeOutboundUrl } from '@/system/security/ssrf';
 import { connectMcpClient } from '@/llm/mcp/client-manager';
 
 interface VerifyServerInput {
@@ -13,6 +15,11 @@ interface VerifyServerInput {
 export async function POST(req: NextRequest) {
   let client: Client | null = null;
   try {
+    const auth = await resolveRequestAuth(req);
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
     const body = (await req.json().catch(() => ({}))) as { server?: VerifyServerInput };
     const server = body?.server;
 
@@ -25,19 +32,10 @@ export async function POST(req: NextRequest) {
 
     let parsedUrl: URL;
     try {
-      parsedUrl = new URL(server.url.trim());
-    } catch {
-      return NextResponse.json(
-        { status: 'error', message: 'Invalid MCP endpoint URL' },
-        { status: 400 }
-      );
-    }
-
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return NextResponse.json(
-        { status: 'error', message: 'Only http:// and https:// endpoints are supported' },
-        { status: 400 }
-      );
+      parsedUrl = await assertSafeOutboundUrl(server.url.trim());
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Invalid MCP endpoint URL';
+      return NextResponse.json({ status: 'error', message: msg }, { status: 400 });
     }
 
     const config = {

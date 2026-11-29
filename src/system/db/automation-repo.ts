@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { appConfig } from '../config/env';
 import { getDb, utcNowIso } from './connection';
 import type { AgentUsageSummary } from '../../llm/types';
 
@@ -125,7 +126,7 @@ export class AutomationRepository {
 
     const record: AutomationRecord = {
       id: `auto_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`,
-      user_id: data.user_id || userId,
+      user_id: (userId || 'default').trim() || 'default',
       name: cleanName,
       slug: cleanSlug,
       description: String(data.description || '').trim(),
@@ -196,26 +197,32 @@ export class AutomationRepository {
     }
     if (data.is_active !== undefined) updateFields.is_active = Boolean(data.is_active);
 
+    const cleanUser = (userId || 'default').trim() || 'default';
+    const isAdmin = appConfig.security.adminUsers.includes(cleanUser.toLowerCase());
+    const ownerFilter = isAdmin
+      ? { $or: [{ user_id: cleanUser }, { user_id: 'default' }] }
+      : { user_id: cleanUser };
+
     await db.collection('automations').updateOne(
       {
-        $and: [
-          { $or: [{ id }, { slug: id }] },
-          { $or: [{ user_id: userId }, { user_id: 'default' }] },
-        ],
+        $and: [{ $or: [{ id }, { slug: id }] }, ownerFilter],
       },
       { $set: updateFields }
     );
 
-    return this.getAutomation(id, userId);
+    return this.getAutomation(id, cleanUser);
   }
 
   static async deleteAutomation(id: string, userId = 'default'): Promise<boolean> {
     const db = await getDb();
+    const cleanUser = (userId || 'default').trim() || 'default';
+    const isAdmin = appConfig.security.adminUsers.includes(cleanUser.toLowerCase());
+    const ownerFilter = isAdmin
+      ? { $or: [{ user_id: cleanUser }, { user_id: 'default' }] }
+      : { user_id: cleanUser };
+
     const res = await db.collection('automations').deleteOne({
-      $and: [
-        { $or: [{ id }, { slug: id }] },
-        { $or: [{ user_id: userId }, { user_id: 'default' }] },
-      ],
+      $and: [{ $or: [{ id }, { slug: id }] }, ownerFilter],
     });
     return res.deletedCount > 0;
   }

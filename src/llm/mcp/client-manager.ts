@@ -3,6 +3,7 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { appConfig } from '../../system/config/env';
 import { MCPServerRepository } from '../../system/db/catalog-repo';
+import { assertSafeOutboundUrl } from '../../system/security/ssrf';
 
 export interface MCPToolEntry {
   prefixedName: string;
@@ -17,6 +18,10 @@ let _cachedSystemTools: MCPToolEntry[] | null = null;
 let _lastCacheTime = 0;
 
 export async function connectMcpClient(serverConfig: Record<string, any>): Promise<Client> {
+  if (!serverConfig.is_system) {
+    await assertSafeOutboundUrl(String(serverConfig.url || ''));
+  }
+
   const client = new Client(
     {
       name: appConfig.mcp.clientName,
@@ -110,7 +115,9 @@ export async function getSystemMcpTools(): Promise<MCPToolEntry[]> {
   if (_cachedSystemTools && now - _lastCacheTime < appConfig.mcp.cacheTtlMs) {
     return _cachedSystemTools;
   }
-  const dbServers = await MCPServerRepository.listServers();
+  const dbServers = await MCPServerRepository.listServers(undefined, {
+    includeDecryptedHeaders: true,
+  });
   const sysServers = dbServers.filter((s) => s.is_system && s.is_active !== false);
   const tools = await loadMcpToolsFromServers(sysServers);
   _cachedSystemTools = tools;
@@ -165,7 +172,6 @@ export async function getMcpServerStatus(): Promise<Record<string, any>> {
 
   for (const s of sysServers) {
     status[s.name] = {
-      url: s.url,
       transport: s.transport,
       description: s.description,
     };

@@ -36,7 +36,7 @@ export async function* streamAgentChat(
   signal?: AbortSignal
 ): AsyncGenerator<AgentEvent, void, unknown> {
   const startedAt = Date.now();
-  const effUserId = (payload.user_id || headerUserId || 'default').trim() || 'default';
+  const effUserId = (headerUserId || 'default').trim() || 'default';
   const sessionId = payload.session_id;
   const depth = typeof payload.depth === 'number' ? payload.depth : 0;
 
