@@ -1,5 +1,6 @@
-import { MongoClient, type Db } from 'mongodb';
+import { type Db, MongoClient } from 'mongodb';
 import { appConfig } from '../config/env';
+import { runPendingMigrations } from './migrations';
 import { seedInitialData } from './seed';
 
 declare global {
@@ -8,26 +9,29 @@ declare global {
   // eslint-disable-next-line no-var
   var _mongoDb: Db | undefined;
   // eslint-disable-next-line no-var
-  var _mongoSeedPromise: Promise<void> | undefined;
+  var _mongoInitPromise: Promise<void> | undefined;
 }
 
 export function utcNowIso(): string {
   return new Date().toISOString();
 }
 
-async function ensureSeeded(db: Db): Promise<void> {
-  if (!global._mongoSeedPromise) {
-    global._mongoSeedPromise = seedInitialData(db).catch((err) => {
-      global._mongoSeedPromise = undefined;
-      console.warn('Seed warning:', err);
+async function ensureInitialized(db: Db): Promise<void> {
+  if (!global._mongoInitPromise) {
+    global._mongoInitPromise = (async () => {
+      await runPendingMigrations(db);
+      await seedInitialData(db);
+    })().catch((err) => {
+      global._mongoInitPromise = undefined;
+      console.warn('Database initialization warning:', err);
     });
   }
-  await global._mongoSeedPromise;
+  await global._mongoInitPromise;
 }
 
 export async function getDb(): Promise<Db> {
   if (global._mongoDb) {
-    await ensureSeeded(global._mongoDb);
+    await ensureInitialized(global._mongoDb);
     return global._mongoDb;
   }
 
@@ -43,6 +47,6 @@ export async function getDb(): Promise<Db> {
   }
 
   global._mongoDb = global._mongoClient.db(appConfig.db.databaseName);
-  await ensureSeeded(global._mongoDb);
+  await ensureInitialized(global._mongoDb);
   return global._mongoDb;
 }
