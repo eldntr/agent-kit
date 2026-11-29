@@ -1,0 +1,39 @@
+[
+  {
+    "name": "serp",
+    "label": "SERP Web Search Service",
+    "url": "${SERP_BASE_URL:-http://localhost:18003}",
+    "timeout_ms": 10000,
+    "default_limit": 5,
+    "description": "Internal SERP search service used by the serp_search built-in tool.",
+    "is_system": true,
+    "is_active": true
+  },
+  {
+    "name": "foreman",
+    "label": "Foreman Decisions API",
+    "url": "${FOREMAN_DECISIONS_URL:-http://localhost:3001/api/decisions}",
+    "timeout_ms": 8000,
+    "description": "Foreman decision webhook endpoint for structured signal dispatch.",
+    "is_system": true,
+    "is_active": true
+  },
+  {
+    "name": "binance_public_api",
+    "label": "Binance Public Spot API",
+    "url": "${BINANCE_PUBLIC_API_BASE_URL:-https://data-api.binance.vision/api/v3}",
+    "timeout_ms": 5000,
+    "description": "Public Binance REST API fallback for spot tickers, 24h stats, klines, and orderbook.",
+    "is_system": true,
+    "is_active": true
+  },
+  {
+    "name": "sandbox",
+    "label": "Linux Container Sandbox Service",
+    "url": "${SANDBOX_SERVICE_URL:-http://localhost:18006}",
+    "timeout_ms": 30000,
+    "description": "Isolated per-account Linux and Python execution container service.",
+    "is_system": true,
+    "is_active": true
+  }
+]

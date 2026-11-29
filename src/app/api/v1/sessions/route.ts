@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { resolveRequestAuth } from '@/system/auth';
+import { ChatSessionRepository } from '@/system/db/chat-repo';
+
+export async function GET(req: NextRequest) {
+  try {
+    const auth = await resolveRequestAuth(req);
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
+    const limit = Number(req.nextUrl.searchParams.get('limit') || 50);
+    const items = await ChatSessionRepository.listSessions(auth.userId, limit);
+    return NextResponse.json({
+      sessions: items,
+      total: items.length,
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || 'Failed to list sessions' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const payload = await req.json().catch(() => ({}));
+    const auth = await resolveRequestAuth(req, payload?.user_id);
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
+    const initialModel =
+      typeof payload?.model === 'string' && payload.model.trim()
+        ? payload.model.trim()
+        : undefined;
+    const session = await ChatSessionRepository.createSession(
+      payload?.title || 'New chat',
+      payload?.id,
+      auth.userId,
+      initialModel ? { model: initialModel } : undefined
+    );
+    return NextResponse.json(session);
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || 'Failed to create session' },
+      { status: 500 }
+    );
+  }
+}

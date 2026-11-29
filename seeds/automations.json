@@ -1,0 +1,49 @@
+[
+  {
+    "id": "auto_signal_decision",
+    "user_id": "default",
+    "name": "Signal Decision",
+    "slug": "signal-decision",
+    "description": "Mengevaluasi sinyal buy/sell dari TradingView alert atau webhook eksternal menggunakan SOP signal_analysis, live Binance, dan Python Sandbox.",
+    "custom_rules": "Ikuti aturan Stage 2 Skip Gate & Risk-to-Reward dari skill signal_analysis. HANYA berikan keputusan APPROVE, REJECT, atau SKIP (TIDAK ADA status WAIT).",
+    "allowed_tools": [
+      "manage_todos",
+      "binance_get_price",
+      "binance_get_24h_stats",
+      "binance_get_klines",
+      "luxquant_get_coin_intel",
+      "luxquant_get_market_pulse_stats",
+      "run_python_sandbox",
+      "serp_search"
+    ],
+    "active_skills": ["signal_analysis"],
+    "model": "${OPENROUTER_MODEL:-deepseek/deepseek-chat}",
+    "temperature": 0.2,
+    "output_mode": "json",
+    "require_approval": false,
+    "plugins": ["webhook:foreman"],
+    "is_active": true
+  },
+  {
+    "id": "auto_market_scanner",
+    "user_id": "default",
+    "name": "Market Scanner",
+    "slug": "market-scanner",
+    "description": "Memindai pulse pasar, volatilitas, dan sentimen berita terkini secara otomatis untuk aset crypto yang dikirimkan.",
+    "custom_rules": "Sajikan rangkuman kondisi pasar secara padat, jelas, dan objektif.",
+    "allowed_tools": [
+      "manage_todos",
+      "binance_get_price",
+      "binance_get_24h_stats",
+      "luxquant_get_market_pulse_stats",
+      "serp_search"
+    ],
+    "active_skills": ["market_research"],
+    "model": "${OPENROUTER_MODEL:-deepseek/deepseek-chat}",
+    "temperature": 0.3,
+    "output_mode": "full",
+    "require_approval": false,
+    "plugins": [],
+    "is_active": true
+  }
+]

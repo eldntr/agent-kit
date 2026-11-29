@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Next.js build & TypeScript incremental artifacts
+.next/
+out/
+tsconfig.tsbuildinfo
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+
+# Generated charts & runtime artifacts
+charts/
+public/charts/*.png
+public/charts/*.jpg
+public/charts/*.svg
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store

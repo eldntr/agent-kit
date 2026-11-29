@@ -1,0 +1,151 @@
+activate_skill:
+  enabled: true
+  requires_approval: false
+  description: >
+    Loads specialized step-by-step SOP instructions for a domain skill from
+    MongoDB (e.g. 'signal_analysis' or any custom skill owned by the user).
+  parameters:
+    skill_name:
+      description: Name of the skill to load.
+
+remember_in_session:
+  enabled: true
+  requires_approval: false
+  description: >
+    Saves an important fact, preference, or key finding into the CURRENT chat
+    session working memory (isolated to this conversation).
+  parameters:
+    fact:
+      description: Concise statement to remember in this session.
+
+forget_in_session:
+  enabled: true
+  requires_approval: false
+  description: >
+    Removes a note from the current chat session working memory matching a
+    keyword.
+  parameters:
+    keyword:
+      description: Keyword to remove from current session memory.
+
+save_user_memory:
+  enabled: true
+  requires_approval: false
+  description: >
+    Saves a persistent long-term memory, preference, or standing instruction for
+    the current user across all future sessions.
+  parameters:
+    content:
+      description: Persistent fact or user preference to store across sessions.
+    category:
+      description: Optional memory category (e.g. 'preference', 'risk', 'workflow', 'general').
+    tags:
+      description: Optional list of short searchable tags.
+
+search_user_memory:
+  enabled: true
+  requires_approval: false
+  description: >
+    Searches persistent cross-session long-term memories belonging to the current
+    account.
+  parameters:
+    query:
+      description: Keywords or topic to search in user long-term memory.
+
+delete_user_memory:
+  enabled: true
+  requires_approval: false
+  description: >
+    Deletes a cross-session user memory entry by ID or matching keyword.
+  parameters:
+    id_or_keyword:
+      description: Memory ID or keyword to delete.
+
+manage_todos:
+  enabled: true
+  requires_approval: false
+  description: >
+    Creates or updates the interactive To-Do task checklist for the current chat
+    session. Pass `todos` (or `tasks`) as a list of `{id, task, status}` where
+    status is 'pending', 'in_progress', or 'completed'.
+  parameters:
+    action:
+      description: "Action to perform ('set', 'add', 'update', 'clear'). Default is 'set'."
+    todos:
+      description: >
+        List of task objects with `task` (or `title`) and `status`
+        ('pending', 'in_progress', 'completed').
+    tasks:
+      description: Alias list of task objects when `todos` is omitted.
+
+run_linux_sandbox:
+  enabled: true
+  requires_approval: true
+  description: >
+    Executes Linux bash commands or Python 3 scripts inside an isolated,
+    network-disabled, per-account Linux container with `/workspace` mounted.
+    Supports standard Linux CLI utilities (`jq`, `awk`, `sqlite3`, `python3`),
+    workspace datasets under `data/`, and scriptable quantitative analysis.
+  parameters:
+    command:
+      description: Shell command/script (runtime="bash") or Python 3 code (runtime="python") to run in /workspace.
+    runtime:
+      description: Target execution runtime ('bash' default, or 'python').
+
+run_python_sandbox:
+  enabled: true
+  requires_approval: true
+  description: >
+    Executes Python 3 code in an isolated, per-account Linux container
+    workspace for quantitative data analysis, statistics, and chart generation
+    (`np`, `pd`, `plt`, `math`, `statistics`). Datasets exported by tools live
+    under `data/` and can be read via `df = pd.read_csv("data/<filename>.csv")`
+    or `load_csv("<filename>.csv")`. Any `plt` plots are captured automatically
+    as interactive charts, and variables persist in `/workspace/state.pkl`.
+  parameters:
+    code:
+      description: Valid Python 3 code to execute.
+
+save_session_file:
+  enabled: true
+  requires_approval: false
+  description: >
+    Saves a custom text, markdown, CSV, or JSON file to the current session
+    storage (persisted in MongoDB and synced to the isolated sandbox workspace).
+    Rendered with a direct download button in chat.
+  parameters:
+    filename:
+      description: Name of the file with extension, e.g. "strategy_report.md" or "custom_data.csv".
+    content:
+      description: Full text or CSV content of the file.
+    summary:
+      description: Brief description of the file contents.
+
+serp_search:
+  enabled: true
+  requires_approval: false
+  description: >
+    Searches the live web and news via local SearXNG SERP engine for news, macro
+    events, documentation, or general facts.
+  parameters:
+    query:
+      description: Search query string.
+    limit:
+      description: Max results to return (default 5).
+
+delegate_subagent:
+  enabled: true
+  requires_approval: false
+  description: >
+    Delegates an independent sub-task (research, data check, document lookup,
+    or isolated analysis) to a child agent worker and returns its concise
+    result for synthesis.
+  parameters:
+    task:
+      description: Clear, self-contained task prompt for the child worker.
+    context:
+      description: Optional background facts or constraints to pass to the worker.
+    model:
+      description: Optional OpenRouter model override for the child worker.
+    skills:
+      description: Optional array of skill names to pre-activate for the child worker.

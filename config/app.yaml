@@ -1,0 +1,54 @@
+app:
+  id: "${APP_ID:-decision-agent}"
+  name: "${APP_NAME:-Grader}"
+  badge: "${APP_BADGE:-AGENT}"
+  url: "${APP_URL:-http://localhost:3000}"
+  title: "${APP_TITLE:-GRADER — AI Decision & Evaluation Agent}"
+  subtitle: "AI decision & evaluation agent with live MCP tools, SOP skills, and isolated Linux execution."
+  description: >
+    Domain-agnostic AI decision & evaluation agent with MCP Tooling,
+    Skill Studio, Long-Term Memory, and Isolated Linux Sandbox.
+  openrouter_title: "${OPENROUTER_TITLE:-Grader Intelligence}"
+  mcp_client_name: "${MCP_CLIENT_NAME:-decision-agent}"
+  service_name: "${APP_SERVICE_NAME:-decision-agent-unified}"
+  sandbox_label: "Grader Sandbox"
+  chart_alt: "Grader Analysis Chart"
+  storage_prefix: "${APP_STORAGE_PREFIX:-decision_agent}"
+
+llm:
+  base_url: "${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
+  default_model: "${OPENROUTER_MODEL:-deepseek/deepseek-chat}"
+  fallback_models:
+    - "google/gemini-2.0-flash-001"
+    - "meta-llama/llama-3.3-70b-instruct"
+  verify_timeout_ms: 12000
+  max_model_id_length: 160
+  max_retries: 2
+  retry_base_delay_ms: 800
+
+sandbox:
+  default_runtime: "${SANDBOX_DEFAULT_RUNTIME:-bash}"
+  timeout_ms: 30000
+
+mcp:
+  client_version: "1.0.0"
+  cache_ttl_ms: 60000
+  connect_timeout_ms: 4500
+  verify_timeout_ms: 5000
+
+agent:
+  max_context_messages: 20
+  max_context_tokens: 24000
+  compact_keep_recent: 8
+  max_iterations: 25
+  default_temperature: 0.3
+  default_approval_mode: "side_effects"
+
+scheduler:
+  enabled: true
+  tick_interval_ms: 60000
+
+compactor:
+  max_array_items: 15
+  max_string_len: 1200
+  max_tool_output_chars: 4000

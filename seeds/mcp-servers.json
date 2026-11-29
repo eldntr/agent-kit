@@ -1,0 +1,24 @@
+[
+  {
+    "name": "luxquant",
+    "label": "LuxQuant Market Intelligence",
+    "url": "${LUXQUANT_MCP_URL:-http://localhost:18001/mcp/sse}",
+    "transport": "sse",
+    "category": "trading",
+    "description": "Smart Money Concepts, Liquidation Heatmaps, Orderflow, and market structure.",
+    "is_public": true,
+    "is_system": true,
+    "is_active": true
+  },
+  {
+    "name": "binance",
+    "label": "Binance CCXT Execution",
+    "url": "${BINANCE_MCP_URL:-http://localhost:18004/mcp/sse}",
+    "transport": "sse",
+    "category": "trading",
+    "description": "Live crypto orderbook, ticker data, balance checks, and order execution.",
+    "is_public": true,
+    "is_system": true,
+    "is_active": true
+  }
+]

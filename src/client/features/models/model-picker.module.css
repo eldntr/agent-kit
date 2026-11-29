@@ -1,0 +1,51 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rawRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rawInput {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.statusIcon {
+  flex-shrink: 0;
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: var(--radius-md);
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  border: 1px solid;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.statusOnline {
+  background: var(--accent-emerald-bg);
+  border-color: var(--accent-emerald-border);
+  color: var(--accent-emerald-text);
+}
+
+.statusError {
+  background: var(--accent-rose-bg);
+  border-color: var(--accent-rose-border);
+  color: var(--accent-rose-text);
+}
+
+.previewText {
+  color: var(--text-secondary);
+  margin-left: 4px;
+}

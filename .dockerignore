@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+node_modules
+.next
+tsconfig.tsbuildinfo
+charts
+public/charts
+*.log
+.DS_Store
