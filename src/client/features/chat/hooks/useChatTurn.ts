@@ -32,8 +32,6 @@ export function findPrecedingUserPrompt(
 }
 
 interface UseChatTurnParams {
-  input: string;
-  setInput: (value: string) => void;
   isLoading: boolean;
   sessions: ChatSession[];
   activeSessionId: string | null;
@@ -49,8 +47,6 @@ interface UseChatTurnParams {
 }
 
 export function useChatTurn({
-  input,
-  setInput,
   isLoading,
   sessions,
   activeSessionId,
@@ -65,17 +61,13 @@ export function useChatTurn({
   userSettings,
 }: UseChatTurnParams) {
   return useCallback(
-    async (customPrompt?: string, attachments?: ChatAttachment[]) => {
-      const rawText = customPrompt || input;
+    async (promptText?: string, attachments?: ChatAttachment[]) => {
+      const rawText = promptText || '';
       const validAttachments =
         Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined;
       const textToSend =
         rawText.trim() || (validAttachments ? 'Please inspect the attached file(s).' : '');
       if (!textToSend || isLoading) return;
-
-      if (!customPrompt) {
-        setInput('');
-      }
 
       const resolvedModel = activeModel.trim() || userSettings.model;
       let currentSession = sessions.find((s) => s.id === activeSessionId);
@@ -133,12 +125,14 @@ export function useChatTurn({
           transformSessions((prev) => applySessionMeta(prev, currentId, meta.title)),
         onThought: (chunk) =>
           transformSessions((prev) => applyThoughtChunk(prev, currentId, assistantId, chunk)),
-        onAction: (toolName, toolInput) =>
+        onAction: (toolName, toolInput, toolId) =>
           transformSessions((prev) =>
-            applyToolAction(prev, currentId, assistantId, toolName, toolInput)
+            applyToolAction(prev, currentId, assistantId, toolName, toolInput, toolId)
           ),
-        onObservation: (output) =>
-          transformSessions((prev) => applyToolObservation(prev, currentId, assistantId, output)),
+        onObservation: (output, toolId) =>
+          transformSessions((prev) =>
+            applyToolObservation(prev, currentId, assistantId, output, toolId)
+          ),
         onTodo: (todosList) =>
           transformSessions((prev) => applyTodoUpdate(prev, currentId, assistantId, todosList)),
         onMemory: (memoryList) =>
@@ -164,8 +158,6 @@ export function useChatTurn({
       });
     },
     [
-      input,
-      setInput,
       isLoading,
       sessions,
       activeSessionId,

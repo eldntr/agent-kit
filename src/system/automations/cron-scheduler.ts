@@ -437,7 +437,11 @@ export function registerGracefulShutdown(): void {
   const handleSignal = () => {
     void (async () => {
       await stopAutomationScheduler(5000);
-      await Promise.allSettled([closeRedisClients(), closeDb()]);
+      await Promise.allSettled([
+        import('../../llm/mcp/client-manager').then((m) => m.closeAllMcpConnections()),
+        closeRedisClients(),
+        closeDb(),
+      ]);
     })();
   };
 

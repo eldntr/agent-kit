@@ -1,13 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { getSystemMcpTools, getMcpServerStatus } from '@/llm/mcp/client-manager';
+import { getMcpServerStatus, getSystemMcpTools } from '@/llm/mcp/client-manager';
 import { buildSessionAndBuiltinTools } from '@/llm/tools';
+import { resolveRequestAuth } from '@/system/auth';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 
 export async function GET(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const [mcpTools, servers] = await Promise.all([getSystemMcpTools(), getMcpServerStatus()]);
@@ -29,10 +30,5 @@ export async function GET(req: NextRequest) {
       total_tools: toolsSummary.length,
       tools: toolsSummary,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to fetch MCP tools' },
-      { status: 500 }
-    );
-  }
+  });
 }

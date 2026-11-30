@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -15,11 +16,160 @@ export interface MCPToolEntry {
   serverConfig: Record<string, any>;
 }
 
+export interface PooledMcpClientLike {
+  callTool: (params: any) => Promise<any>;
+  listTools?: () => Promise<any>;
+  close: () => Promise<any>;
+}
+
 const DEFAULT_MCP_CALL_TIMEOUT_MS = 30_000;
+const DEFAULT_MCP_POOL_IDLE_TTL_MS = 300_000;
 
 let _cachedSystemTools: MCPToolEntry[] | null = null;
 let _lastCacheTime = 0;
 let _inflightSystemToolsPromise: Promise<MCPToolEntry[]> | null = null;
+
+/**
+ * Builds a deterministic pool key for an MCP server config (canonicalizing headers order).
+ */
+export function buildMcpPoolKey(serverConfig: Record<string, any>): string {
+  const name = String(serverConfig.name || 'mcp')
+    .trim()
+    .toLowerCase();
+  const url = String(serverConfig.url || '').trim();
+  const transport = String(serverConfig.transport || 'sse')
+    .trim()
+    .toLowerCase();
+  const headers =
+    serverConfig.headers && typeof serverConfig.headers === 'object'
+      ? Object.keys(serverConfig.headers)
+          .sort()
+          .map((k) => [k.toLowerCase(), String(serverConfig.headers[k])])
+      : [];
+  const raw = JSON.stringify({ name, url, transport, isSystem: !!serverConfig.is_system, headers });
+  return crypto.createHash('sha256').update(raw).digest('hex').slice(0, 24);
+}
+
+interface PoolEntry<T extends PooledMcpClientLike> {
+  key: string;
+  client: T;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+/**
+ * Persistent connection pool for MCP clients keyed by server config with idle TTL eviction
+ * and concurrent handshake coalescing.
+ */
+export class McpConnectionPool<T extends PooledMcpClientLike = Client> {
+  private readonly entries = new Map<string, PoolEntry<T>>();
+  private readonly inflight = new Map<string, Promise<T>>();
+  private sweepTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(
+    private readonly connectFn: (
+      serverConfig: Record<string, any>,
+      timeoutMs: number,
+      signal?: AbortSignal
+    ) => Promise<T>,
+    private readonly idleTtlMs: number = DEFAULT_MCP_POOL_IDLE_TTL_MS
+  ) {}
+
+  private ensureSweepTimer(): void {
+    if (this.sweepTimer || this.idleTtlMs <= 0) return;
+    const intervalMs = Math.max(100, Math.min(this.idleTtlMs, 60_000));
+    this.sweepTimer = setInterval(() => {
+      void this.evictExpired();
+    }, intervalMs);
+    this.sweepTimer.unref?.();
+  }
+
+  public size(): number {
+    return this.entries.size;
+  }
+
+  public async acquire(
+    serverConfig: Record<string, any>,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<{ client: T; key: string; reused: boolean }> {
+    const key = buildMcpPoolKey(serverConfig);
+    const existing = this.entries.get(key);
+    if (existing) {
+      existing.lastUsedAt = Date.now();
+      return { client: existing.client, key, reused: true };
+    }
+
+    const pending = this.inflight.get(key);
+    if (pending) {
+      const client = await pending;
+      return { client, key, reused: true };
+    }
+
+    const connectPromise = this.connectFn(serverConfig, timeoutMs, signal)
+      .then((client) => {
+        const now = Date.now();
+        this.entries.set(key, { key, client, createdAt: now, lastUsedAt: now });
+        this.ensureSweepTimer();
+        return client;
+      })
+      .finally(() => {
+        this.inflight.delete(key);
+      });
+
+    this.inflight.set(key, connectPromise);
+    const client = await connectPromise;
+    return { client, key, reused: false };
+  }
+
+  public async evict(serverConfigOrKey: Record<string, any> | string): Promise<void> {
+    const key =
+      typeof serverConfigOrKey === 'string'
+        ? serverConfigOrKey
+        : buildMcpPoolKey(serverConfigOrKey);
+    const existing = this.entries.get(key);
+    if (!existing) return;
+    this.entries.delete(key);
+    await Promise.resolve(existing.client.close()).catch(() => {});
+  }
+
+  public async evictExpired(now: number = Date.now()): Promise<number> {
+    let evicted = 0;
+    for (const [key, entry] of this.entries.entries()) {
+      if (now - entry.lastUsedAt >= this.idleTtlMs) {
+        this.entries.delete(key);
+        evicted += 1;
+        await Promise.resolve(entry.client.close()).catch(() => {});
+      }
+    }
+    if (this.entries.size === 0 && this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
+    }
+    return evicted;
+  }
+
+  public async closeAll(): Promise<void> {
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
+    }
+    const entries = Array.from(this.entries.values());
+    this.entries.clear();
+    await Promise.all(
+      entries.map((entry) => Promise.resolve(entry.client.close()).catch(() => {}))
+    );
+  }
+}
+
+export const mcpConnectionPool = new McpConnectionPool<Client>(
+  (serverConfig, timeoutMs, signal) => connectMcpClientWithTimeout(serverConfig, timeoutMs, signal),
+  DEFAULT_MCP_POOL_IDLE_TTL_MS
+);
+
+export async function closeAllMcpConnections(): Promise<void> {
+  await mcpConnectionPool.closeAll();
+}
 
 /**
  * Runs an async operation with a timeout + AbortSignal while clearing timers and closing
@@ -233,56 +383,71 @@ export async function getSystemMcpTools(): Promise<MCPToolEntry[]> {
   return _inflightSystemToolsPromise;
 }
 
-export async function executeMcpToolCall(
+export async function executePooledMcpCall<T extends PooledMcpClientLike>(
+  pool: McpConnectionPool<T>,
   entry: MCPToolEntry,
   args: Record<string, any>,
   signal?: AbortSignal
 ): Promise<any> {
   const normalizedArgs = { ...(args || {}) };
+  let lastErr: unknown;
 
-  let client: Client | null = null;
-  try {
-    client = await connectMcpClientWithTimeout(
-      entry.serverConfig,
-      appConfig.mcp.connectTimeoutMs,
-      signal
-    );
-    const activeClient = client;
-    const res = await withMcpTimeout(
-      () =>
-        activeClient.callTool({
-          name: entry.originalName,
-          arguments: normalizedArgs,
-        }),
-      DEFAULT_MCP_CALL_TIMEOUT_MS,
-      `MCP tool '${entry.prefixedName}'`,
-      signal
-    );
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let acquiredKey: string | undefined;
+    try {
+      const acquired = await pool.acquire(
+        entry.serverConfig,
+        appConfig.mcp.connectTimeoutMs,
+        signal
+      );
+      acquiredKey = acquired.key;
+      const activeClient = acquired.client;
+      const res = await withMcpTimeout(
+        () =>
+          activeClient.callTool({
+            name: entry.originalName,
+            arguments: normalizedArgs,
+          }),
+        DEFAULT_MCP_CALL_TIMEOUT_MS,
+        `MCP tool '${entry.prefixedName}'`,
+        signal
+      );
 
-    let parsedRes: any = res;
-    if (Array.isArray(res.content)) {
-      const texts = res.content
-        .map((c: any) => (c.type === 'text' ? c.text : JSON.stringify(c)))
-        .join('\n');
-      try {
-        parsedRes = JSON.parse(texts);
-      } catch {
-        parsedRes = texts;
+      let parsedRes: any = res;
+      if (Array.isArray(res.content)) {
+        const texts = res.content
+          .map((c: any) => (c.type === 'text' ? c.text : JSON.stringify(c)))
+          .join('\n');
+        try {
+          parsedRes = JSON.parse(texts);
+        } catch {
+          parsedRes = texts;
+        }
       }
-    }
 
-    return parsedRes;
-  } catch (err: any) {
-    return { error: `MCP tool '${entry.prefixedName}' failed: ${err?.message || err}` };
-  } finally {
-    if (client) {
-      try {
-        await client.close();
-      } catch {
-        // ignore
+      return parsedRes;
+    } catch (err: any) {
+      lastErr = err;
+      if (acquiredKey) {
+        await pool.evict(acquiredKey);
+      } else {
+        await pool.evict(entry.serverConfig);
       }
+      if (signal?.aborted) break;
     }
   }
+
+  return {
+    error: `MCP tool '${entry.prefixedName}' failed: ${(lastErr as Error)?.message || lastErr}`,
+  };
+}
+
+export async function executeMcpToolCall(
+  entry: MCPToolEntry,
+  args: Record<string, any>,
+  signal?: AbortSignal
+): Promise<any> {
+  return executePooledMcpCall(mcpConnectionPool, entry, args, signal);
 }
 
 export async function getMcpServerStatus(): Promise<Record<string, any>> {

@@ -1,19 +1,19 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
-import { AutomationRepository } from '@/system/db/automation-repo';
-import { AutomationRunsRepository } from '@/system/db/automation-repo';
+import { AutomationRepository, AutomationRunsRepository } from '@/system/db/automation-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { id } = await params;
     const auto = await AutomationRepository.getAutomation(id, auth.userId);
     if (!auto) {
-      return NextResponse.json({ error: `Otomasi '${id}' tidak ditemukan` }, { status: 404 });
+      throw new AppError(404, 'NOT_FOUND', `Otomasi '${id}' tidak ditemukan`);
     }
 
     const rawLimit = Number(req.nextUrl.searchParams.get('limit') || '25');
@@ -28,10 +28,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       runs,
       count: runs.length,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to list automation runs' },
-      { status: 500 }
-    );
-  }
+  });
 }

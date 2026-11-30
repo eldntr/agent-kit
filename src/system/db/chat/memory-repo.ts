@@ -87,16 +87,40 @@ export class UserMemoryRepository {
     query: string,
     limit = 10
   ): Promise<UserMemoryRecord[]> {
+    const cleanUser = normalizeUserId(userId);
     const clampedLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 10)));
-    const all = await this.listMemories(userId, 200);
-    const q = (query || '').trim().toLowerCase();
-    if (!q) return all.slice(0, clampedLimit);
+    const q = (query || '').trim();
+    if (!q) return this.listMemories(cleanUser, clampedLimit);
 
-    const terms = q.split(/\s+/).filter(Boolean);
+    try {
+      const db = await getDb();
+      const textDocs = await db
+        .collection('user_memories')
+        .find(
+          { user_id: cleanUser, $text: { $search: q } },
+          { projection: { score: { $meta: 'textScore' } } }
+        )
+        .sort({ score: { $meta: 'textScore' }, updated_at: -1 })
+        .limit(clampedLimit)
+        .toArray();
+
+      if (textDocs.length > 0) {
+        return textDocs.map(({ _id, score: _score, ...rest }: Record<string, unknown>) => ({
+          ...(rest as unknown as UserMemoryRecord),
+          id: typeof rest.id === 'string' ? rest.id : String(_id),
+        }));
+      }
+    } catch {
+      // Fall back to bounded in-memory substring scan when $text index is not yet created
+    }
+
+    const all = await this.listMemories(cleanUser, 200);
+    const qLower = q.toLowerCase();
+    const terms = qLower.split(/\s+/).filter(Boolean);
     const scored = all
       .map((item) => {
         const hay = `${item.content} ${item.category} ${(item.tags || []).join(' ')}`.toLowerCase();
-        let score = hay.includes(q) ? 5 : 0;
+        let score = hay.includes(qLower) ? 5 : 0;
         for (const t of terms) {
           if (hay.includes(t)) score += 1;
         }

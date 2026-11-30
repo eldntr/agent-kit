@@ -3,7 +3,7 @@ import { useAppBranding } from '../../../context/AppBrandingContext';
 import { useMediaQuery } from '../../../hooks/useBrowserHooks';
 import { useSessions } from '../../chat/hooks/useSessions';
 import { useChatStream } from '../../chat/hooks/useChatStream';
-import { findPrecedingUserPrompt, useChatTurn } from '../../chat/hooks/useChatTurn';
+import { useChatTurn } from '../../chat/hooks/useChatTurn';
 import type { AuthMode } from '../../auth/AuthModal';
 import type { ActiveModal } from '../WorkspaceModals';
 import { useWorkspaceAuth } from './useWorkspaceAuth';
@@ -29,7 +29,6 @@ export function useWorkspaceShell() {
     if (isMobile) setMobileDrawerOpen(false);
   }, [isMobile]);
 
-  const [input, setInput] = useState('');
   const [draftModel, setDraftModel] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -144,8 +143,6 @@ export function useWorkspaceShell() {
   }, [abortStream, handleLogout, openAuthModal, closeSidebarOnMobile]);
 
   const handleSend = useChatTurn({
-    input,
-    setInput,
     isLoading,
     sessions,
     activeSessionId,
@@ -168,8 +165,6 @@ export function useWorkspaceShell() {
     toggleSidebar,
     closeSidebarOnMobile,
     setMobileDrawerOpen,
-    input,
-    setInput,
     messagesEndRef,
     activeUserId,
     currentUser,
@@ -209,6 +204,5 @@ export function useWorkspaceShell() {
     handleDeleteSessionSafe,
     handleLogoutSafe,
     handleSend,
-    findPrecedingUserPrompt,
   };
 }

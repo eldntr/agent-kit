@@ -16,10 +16,15 @@ export async function buildSystemPromptSection(params: {
   contextBlocks: string[];
   hasMatchedSkills: boolean;
 }> {
-  let basePrompt = params.systemPrompt;
-  if (!basePrompt) {
-    basePrompt = await PromptsRepository.getPrompt('system_prompt');
-  }
+  const [resolvedPrompt, longTermMemories, matchedSkills] = await Promise.all([
+    params.systemPrompt
+      ? Promise.resolve(params.systemPrompt)
+      : PromptsRepository.getPrompt('system_prompt'),
+    UserMemoryRepository.listMemories(params.userId, 10).catch(() => []),
+    SkillsRepository.matchSkillsForQuery(params.latestUserText, params.userId, params.activeSkills),
+  ]);
+
+  let basePrompt = resolvedPrompt;
   if (params.customRules?.trim()) {
     basePrompt = `${basePrompt}\n\n## ADDITIONAL USER INSTRUCTIONS / RULES:\n${params.customRules.trim()}`;
   }
@@ -33,9 +38,6 @@ export async function buildSystemPromptSection(params: {
     );
   }
 
-  const longTermMemories = await UserMemoryRepository.listMemories(params.userId, 10).catch(
-    () => []
-  );
   if (longTermMemories.length > 0) {
     contextBlocks.push(
       `[LONG-TERM USER MEMORY (Cross-Session Preferences & Facts)]\n${longTermMemories
@@ -51,11 +53,6 @@ export async function buildSystemPromptSection(params: {
     contextBlocks.push(`[ADDITIONAL CONTEXT]\n${params.extraContext.trim()}`);
   }
 
-  const matchedSkills = await SkillsRepository.matchSkillsForQuery(
-    params.latestUserText,
-    params.userId,
-    params.activeSkills
-  );
   if (matchedSkills.length > 0) {
     const skillsText = matchedSkills
       .map((s) => `[ACTIVE SKILL SOP: ${s.name} — ${s.title}]\n${s.content}`)

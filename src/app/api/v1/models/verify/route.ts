@@ -1,8 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { createOpenAIClient } from '@/llm/client';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 import { parseJsonBody, verifyModelSchema } from '@/system/http/validation';
-import { createOpenAIClient } from '@/llm/client';
 
 function sanitizeErrorMessage(raw: string): string {
   return raw
@@ -11,14 +12,14 @@ function sanitizeErrorMessage(raw: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  const startTime = Date.now();
-  try {
+  return withApiHandler(req, async () => {
+    const startTime = Date.now();
     const parsed = await parseJsonBody(req, verifyModelSchema);
     if (!parsed.ok) return parsed.response;
 
     const auth = await resolveRequestAuth(req, parsed.data.user_id);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const cleanModel = parsed.data.model.trim();
@@ -94,15 +95,5 @@ export async function POST(req: NextRequest) {
         message: `Model test failed: ${sanitizeErrorMessage(rawMsg)}`,
       });
     }
-  } catch (err: unknown) {
-    const rawMsg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      {
-        status: 'error',
-        latency_ms: Date.now() - startTime,
-        message: sanitizeErrorMessage(rawMsg),
-      },
-      { status: 500 }
-    );
-  }
+  });
 }

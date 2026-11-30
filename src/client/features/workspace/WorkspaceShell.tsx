@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Sidebar from '../sidebar/Sidebar';
-import ChatMessage from '../chat/components/ChatMessage';
+import MessageList from '../chat/components/MessageList';
 import ChatInput from '../chat/input/ChatInput';
 import TopNav from './TopNav';
 import WelcomeScreen from './WelcomeScreen';
@@ -69,8 +69,6 @@ export default function WorkspaceShell() {
 
         {ws.messages.length === 0 ? (
           <WelcomeScreen
-            input={ws.input}
-            setInput={ws.setInput}
             onSend={ws.handleSend}
             onStop={ws.abortStream}
             isLoading={ws.isLoading}
@@ -86,27 +84,17 @@ export default function WorkspaceShell() {
           <div className={styles.chatContainer}>
             <div className={styles.chatScroll}>
               <div className={styles.chatColumn}>
-                {ws.messages.map((msg, idx) => {
-                  const prompt =
-                    msg.role === 'assistant'
-                      ? ws.findPrecedingUserPrompt(ws.messages, idx)
-                      : undefined;
-                  return (
-                    <ChatMessage
-                      key={msg.id}
-                      message={msg}
-                      onRegenerate={prompt ? () => ws.handleSend(prompt) : undefined}
-                    />
-                  );
-                })}
+                <MessageList
+                  messages={ws.messages}
+                  isStreaming={ws.isLoading}
+                  onRegeneratePrompt={ws.handleSend}
+                />
                 <div ref={ws.messagesEndRef} />
               </div>
             </div>
 
             <div className={styles.inputDock}>
               <ChatInput
-                input={ws.input}
-                setInput={ws.setInput}
                 onSend={ws.handleSend}
                 onStop={ws.abortStream}
                 isLoading={ws.isLoading}

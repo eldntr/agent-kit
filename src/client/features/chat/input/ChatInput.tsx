@@ -11,9 +11,7 @@ import { useSkillMention } from './useSkillMention';
 import styles from './chat-input.module.css';
 
 interface ChatInputProps {
-  input: string;
-  setInput: (next: string | ((prev: string) => string)) => void;
-  onSend: (customPrompt?: string, attachments?: ChatAttachment[]) => void;
+  onSend: (promptText?: string, attachments?: ChatAttachment[]) => void;
   onStop?: () => void;
   isLoading: boolean;
   availableSkills?: SkillItem[];
@@ -26,8 +24,6 @@ interface ChatInputProps {
 }
 
 export default function ChatInput({
-  input,
-  setInput,
   onSend,
   onStop,
   isLoading,
@@ -39,6 +35,7 @@ export default function ChatInput({
   onSelectModel,
   onRefreshModels,
 }: ChatInputProps) {
+  const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -99,8 +96,10 @@ export default function ChatInput({
   const handleSubmitWithAttachments = () => {
     if (isLoading) return;
     if (!input.trim() && attachments.length === 0) return;
+    const textToSubmit = input;
     const toSend = consumeAttachments();
-    onSend(undefined, toSend);
+    setInput('');
+    onSend(textToSubmit, toSend);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

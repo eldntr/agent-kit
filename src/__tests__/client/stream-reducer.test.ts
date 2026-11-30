@@ -177,4 +177,32 @@ describe('stream-reducer', () => {
     assert.equal(finished[0].messages[1].statusText, undefined);
     assert.equal(finished[0].messages[1].isStreaming, false);
   });
+
+  it('matches parallel out-of-order tool observations deterministically by toolId', () => {
+    const initial = makeBaseSession();
+    const s1 = applyToolAction(initial, 'sess-1', 'a1', 'tool_a', { q: 1 }, 'call_a');
+    const s2 = applyToolAction(s1, 'sess-1', 'a1', 'tool_b', { q: 2 }, 'call_b');
+
+    // Observation for call_a arrives AFTER call_b started, or out-of-order
+    const s3 = applyToolObservation(s2, 'sess-1', 'a1', { ok: 'A' }, 'call_a');
+    const msg3 = s3[0].messages[1];
+    assert.equal(msg3.tools?.[0].status, 'done');
+    assert.deepEqual(msg3.tools?.[0].output, { ok: 'A' });
+    assert.equal(msg3.tools?.[1].status, 'running');
+
+    if (msg3.blocks?.[0].type === 'reasoning_step') {
+      assert.equal(msg3.blocks[0].tools[0].status, 'done');
+      assert.deepEqual(msg3.blocks[0].tools[0].output, { ok: 'A' });
+      assert.equal(msg3.blocks[0].tools[1].status, 'running');
+      assert.equal(msg3.blocks[0].status, 'running');
+    }
+
+    const s4 = applyToolObservation(s3, 'sess-1', 'a1', { ok: 'B' }, 'call_b');
+    const msg4 = s4[0].messages[1];
+    assert.equal(msg4.tools?.[1].status, 'done');
+    assert.deepEqual(msg4.tools?.[1].output, { ok: 'B' });
+    if (msg4.blocks?.[0].type === 'reasoning_step') {
+      assert.equal(msg4.blocks[0].status, 'done');
+    }
+  });
 });

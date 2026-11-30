@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 import {
   isSafeIdentifier,
   parseJsonBody,
@@ -10,20 +11,20 @@ import {
 import { syncFileToSandbox } from '@/system/sandbox/runner';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { sessionId } = await context.params;
     if (!sessionId || !isSafeIdentifier(sessionId)) {
-      return NextResponse.json({ error: 'Valid session ID is required' }, { status: 400 });
+      throw new AppError(400, 'INVALID_SESSION_ID', 'Valid session ID is required');
     }
 
     const session = await ChatSessionRepository.getSession(sessionId);
     if (session && String(session.user_id || 'default') !== auth.userId) {
-      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+      throw new AppError(404, 'NOT_FOUND', 'Session not found');
     }
 
     const files = await SessionFilesRepository.listFiles(sessionId, auth.userId);
@@ -33,19 +34,14 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
       total_files: files.length,
       files,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to list session files' },
-      { status: 500 }
-    );
-  }
+  });
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const { sessionId } = await context.params;
     if (!sessionId || !isSafeIdentifier(sessionId)) {
-      return NextResponse.json({ error: 'Valid session ID is required' }, { status: 400 });
+      throw new AppError(400, 'INVALID_SESSION_ID', 'Valid session ID is required');
     }
 
     const parsed = await parseJsonBody(req, saveSessionFileSchema);
@@ -54,17 +50,17 @@ export async function POST(req: NextRequest, context: { params: Promise<{ sessio
     const body = parsed.data;
     const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const safeFilename = sanitizeFilename(body.filename);
     if (!safeFilename) {
-      return NextResponse.json({ error: 'Invalid filename' }, { status: 400 });
+      throw new AppError(400, 'INVALID_FILENAME', 'Invalid filename');
     }
 
     const session = await ChatSessionRepository.getSession(sessionId);
     if (session && String(session.user_id || 'default') !== auth.userId) {
-      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+      throw new AppError(404, 'NOT_FOUND', 'Session not found');
     }
 
     const encoding = body.encoding === 'base64' ? 'base64' : 'utf8';
@@ -94,10 +90,5 @@ export async function POST(req: NextRequest, context: { params: Promise<{ sessio
         created_at: saved.created_at,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to save session file' },
-      { status: 500 }
-    );
-  }
+  });
 }

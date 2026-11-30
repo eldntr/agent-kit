@@ -2,13 +2,14 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getDefaultModelId } from '@/llm/client';
 import { resolveRequestAuth } from '@/system/auth';
 import { ModelRepository, type SaveModelInput } from '@/system/db/catalog-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 import { parseJsonBody, saveModelSchema } from '@/system/http/validation';
 
 export async function GET(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const models = await ModelRepository.listModels(auth.userId);
@@ -17,31 +18,32 @@ export async function GET(req: NextRequest) {
       default_model: getDefaultModelId(),
       total: models.length,
     });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to list available models';
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+  });
 }
 
 export async function POST(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const parsed = await parseJsonBody(req, saveModelSchema);
     if (!parsed.ok) return parsed.response;
 
     const body = parsed.data as SaveModelInput & { user_id?: string };
     const auth = await resolveRequestAuth(req, body.user_id);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
-    const saved = await ModelRepository.saveModel(body, auth.userId);
-    return NextResponse.json({
-      success: true,
-      model: saved,
-    });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to save custom model';
-    const isValidation = message.includes('Model ID');
-    return NextResponse.json({ error: message }, { status: isValidation ? 400 : 500 });
-  }
+    try {
+      const saved = await ModelRepository.saveModel(body, auth.userId);
+      return NextResponse.json({
+        success: true,
+        model: saved,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('Model ID')) {
+        throw new AppError(400, 'INVALID_MODEL_ID', message);
+      }
+      throw err;
+    }
+  });
 }

@@ -1,7 +1,5 @@
 import crypto from 'node:crypto';
-import { cleanupSessionSandbox } from '../../sandbox/runner';
 import { getDb, utcNowIso } from '../connection';
-import { SessionFilesRepository } from './files-repo';
 import { normalizeUserId } from './shared';
 
 export class ChatSessionRepository {
@@ -178,8 +176,6 @@ export class ChatSessionRepository {
     if (userId !== undefined && existingOwner !== normalizeUserId(userId)) {
       return false;
     }
-    await cleanupSessionSandbox(sessionId, existingOwner).catch(() => {});
-    await SessionFilesRepository.deleteSessionFiles(sessionId, existingOwner).catch(() => {});
     const db = await getDb();
     const res = await db.collection('sessions').deleteOne({ id: sessionId });
     await db.collection('messages').deleteMany({ session_id: sessionId });

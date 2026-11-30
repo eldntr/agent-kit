@@ -8,8 +8,6 @@ import type { SkillItem } from '../../../shared';
 import styles from './workspace.module.css';
 
 interface WelcomeScreenProps {
-  input: string;
-  setInput: (next: string | ((prev: string) => string)) => void;
   onSend: (customPrompt?: string, attachments?: ChatAttachment[]) => void;
   onStop?: () => void;
   isLoading: boolean;
@@ -23,8 +21,6 @@ interface WelcomeScreenProps {
 }
 
 export default function WelcomeScreen({
-  input,
-  setInput,
   onSend,
   onStop,
   isLoading,
@@ -54,8 +50,6 @@ export default function WelcomeScreen({
         </div>
 
         <ChatInput
-          input={input}
-          setInput={setInput}
           onSend={onSend}
           onStop={onStop}
           isLoading={isLoading}

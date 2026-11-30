@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { deleteSessionUseCase } from '@/server/use-cases/sessions/delete-session';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
 import { withApiHandler } from '@/system/http/api-handler';
@@ -83,7 +84,7 @@ export async function DELETE(
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }
 
-    const deleted = await ChatSessionRepository.deleteSession(sessionId, auth.userId);
+    const deleted = await deleteSessionUseCase(sessionId, auth.userId);
     if (!deleted) {
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }

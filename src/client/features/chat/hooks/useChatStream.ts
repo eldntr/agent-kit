@@ -24,8 +24,8 @@ export interface StreamChatParams {
   attachments?: ChatAttachment[];
   onSessionMeta?: (meta: ChatStreamEvent) => void;
   onThought?: (content: string) => void;
-  onAction?: (tool: string, input: unknown) => void;
-  onObservation?: (output: unknown) => void;
+  onAction?: (tool: string, input: unknown, id?: string) => void;
+  onObservation?: (output: unknown, id?: string) => void;
   onTodo?: (todos: TodoItem[]) => void;
   onMemory?: (memory: string[]) => void;
   onStatus?: (message: string) => void;
@@ -140,9 +140,9 @@ export function useChatStream() {
             } else if (event.step === 'thought' && event.content && onThought) {
               onThought(event.content);
             } else if (event.step === 'action' && event.tool && onAction) {
-              onAction(event.tool, event.input);
+              onAction(event.tool, event.input, event.id);
             } else if (event.step === 'observation' && onObservation) {
-              onObservation(event.output);
+              onObservation(event.output, event.id);
             } else if (event.step === 'todo' && event.todos && onTodo) {
               onTodo(event.todos);
             } else if (event.step === 'memory' && event.memory && onMemory) {

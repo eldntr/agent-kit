@@ -1,14 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { MCPServerRepository } from '@/system/db/catalog-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 import { createMcpServerSchema, parseJsonBody } from '@/system/http/validation';
 import { assertSafeOutboundUrl } from '@/system/security/ssrf';
 
 export async function GET(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const items = await MCPServerRepository.listServers(auth.userId);
@@ -16,38 +17,28 @@ export async function GET(req: NextRequest) {
       servers: items,
       total: items.length,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to list MCP catalog' },
-      { status: 500 }
-    );
-  }
+  });
 }
 
 export async function POST(req: NextRequest) {
-  try {
+  return withApiHandler(req, async () => {
     const parsed = await parseJsonBody(req, createMcpServerSchema);
     if (!parsed.ok) return parsed.response;
 
     const payload = parsed.data;
     const auth = await resolveRequestAuth(req, payload.user_id);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     try {
       await assertSafeOutboundUrl(payload.url);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Invalid MCP server URL';
-      return NextResponse.json({ error: msg }, { status: 400 });
+      throw new AppError(400, 'INVALID_URL', msg);
     }
 
     const record = await MCPServerRepository.createServer(payload, auth.userId);
     return NextResponse.json(record);
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to register MCP server' },
-      { status: 500 }
-    );
-  }
+  });
 }

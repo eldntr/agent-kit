@@ -1,12 +1,13 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { MCPServerRepository } from '@/system/db/catalog-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ serverId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { serverId } = await context.params;
@@ -21,10 +22,5 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ serv
       status: 'success',
       message: 'MCP server deleted',
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to delete MCP server' },
-      { status: 500 }
-    );
-  }
+  });
 }

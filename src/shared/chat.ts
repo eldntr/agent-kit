@@ -155,6 +155,7 @@ export interface ChatStreamEvent {
     | 'answer'
     | 'error'
     | 'done';
+  id?: string;
   title?: string;
   content?: string;
   message?: string;

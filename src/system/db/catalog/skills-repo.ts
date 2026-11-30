@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
+import { TtlCache } from '../../cache/ttl-cache';
 import { getDb, utcNowIso } from '../connection';
+
+const skillsListCache = new TtlCache<SkillRecord[]>({ ttlMs: 45_000, maxEntries: 128 });
 
 export interface SkillRecord {
   id: string;
@@ -18,36 +21,40 @@ export interface SkillRecord {
 
 export class SkillsRepository {
   static async listSkills(userId?: string): Promise<SkillRecord[]> {
-    const db = await getDb();
-    const filter = userId
-      ? {
-          $or: [{ is_system: true }, { is_public: true }, { user_id: userId }],
-        }
-      : { $or: [{ is_system: true }, { is_public: true }] };
+    const cacheKey = userId ? `u:${userId}` : 'public';
+    const items = await skillsListCache.getOrSet(cacheKey, async () => {
+      const db = await getDb();
+      const filter = userId
+        ? {
+            $or: [{ is_system: true }, { is_public: true }, { user_id: userId }],
+          }
+        : { $or: [{ is_system: true }, { is_public: true }] };
 
-    const docs = await db
-      .collection('skills')
-      .find(filter)
-      .sort({ is_system: -1, name: 1 })
-      .toArray();
+      const docs = await db
+        .collection('skills')
+        .find(filter)
+        .sort({ is_system: -1, name: 1 })
+        .toArray();
 
-    return docs.map((d) => {
-      const { _id, ...rest } = d;
-      return {
-        id: rest.id || String(_id),
-        user_id: rest.user_id || 'system',
-        name: rest.name,
-        title: rest.title || rest.name,
-        category: rest.category || 'general',
-        description: rest.description || '',
-        triggers: Array.isArray(rest.triggers) ? rest.triggers : [],
-        content: rest.content || '',
-        is_public: rest.is_public ?? true,
-        is_system: rest.is_system ?? false,
-        created_at: rest.created_at || utcNowIso(),
-        updated_at: rest.updated_at || utcNowIso(),
-      };
+      return docs.map((d) => {
+        const { _id, ...rest } = d;
+        return {
+          id: rest.id || String(_id),
+          user_id: rest.user_id || 'system',
+          name: rest.name,
+          title: rest.title || rest.name,
+          category: rest.category || 'general',
+          description: rest.description || '',
+          triggers: Array.isArray(rest.triggers) ? rest.triggers : [],
+          content: rest.content || '',
+          is_public: rest.is_public ?? true,
+          is_system: rest.is_system ?? false,
+          created_at: rest.created_at || utcNowIso(),
+          updated_at: rest.updated_at || utcNowIso(),
+        };
+      });
     });
+    return items.map((s) => ({ ...s, triggers: [...s.triggers] }));
   }
 
   static async getSkill(nameOrId: string, userId?: string): Promise<SkillRecord | null> {
@@ -105,6 +112,7 @@ export class SkillsRepository {
         { $set: record },
         { upsert: true }
       );
+    skillsListCache.clear();
     return record;
   }
 
@@ -134,6 +142,7 @@ export class SkillsRepository {
     if (data.is_public !== undefined) updates.is_public = Boolean(data.is_public);
 
     await db.collection('skills').updateOne({ _id: doc._id }, { $set: updates });
+    skillsListCache.clear();
     const updated = await db.collection('skills').findOne({ _id: doc._id });
     if (!updated) return null;
     const { _id, ...rest } = updated;
@@ -147,6 +156,9 @@ export class SkillsRepository {
       user_id: userId,
       is_system: { $ne: true },
     });
+    if (res.deletedCount > 0) {
+      skillsListCache.clear();
+    }
     return res.deletedCount > 0;
   }
 

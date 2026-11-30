@@ -1,12 +1,13 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ModelRepository } from '@/system/db/catalog-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ modelId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { modelId } = await context.params;
@@ -14,18 +15,12 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ mode
     const deleted = await ModelRepository.deleteModel(decoded, auth.userId);
 
     if (!deleted) {
-      return NextResponse.json(
-        { error: 'Custom model not found or cannot delete system model' },
-        { status: 404 }
-      );
+      throw new AppError(404, 'NOT_FOUND', 'Custom model not found or cannot delete system model');
     }
 
     return NextResponse.json({
       success: true,
       message: `Deleted model '${decoded}'`,
     });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to delete model';
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+  });
 }

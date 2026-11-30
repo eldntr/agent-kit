@@ -1,18 +1,18 @@
-import type {
-  BackendRawMessage,
-  ChatMessage,
-  ChatSession,
-  MessageBlock,
-  MessageUsage,
-  PendingToolApproval,
-  ReasoningStepBlock,
-  TodoItem,
-  ToolTraceItem,
+import {
+  appendTextDeltaToBlocks,
+  appendThoughtToBlocks,
+  appendToolActionToBlocks,
+  applyToolObservationToBlocks,
+  markRunningStepsDoneInBlocks,
+  type BackendRawMessage,
+  type ChatMessage,
+  type ChatSession,
+  type MessageBlock,
+  type MessageUsage,
+  type PendingToolApproval,
+  type TodoItem,
+  type ToolTraceItem,
 } from '../../../../shared';
-
-function makeBlockId(prefix: string, index: number): string {
-  return `${prefix}-${Date.now()}-${index}`;
-}
 
 export function mapBackendMessages(rawMessages: BackendRawMessage[] = []): ChatMessage[] {
   return rawMessages.map((m) => {
@@ -155,34 +155,15 @@ export function applyThoughtChunk(
   assistantId: string,
   thoughtChunk: string
 ): ChatSession[] {
-  const cleanThought = String(thoughtChunk || '').replace(/<\/?think>/gi, '');
-  if (!cleanThought) return sessions;
+  const { cleaned } = appendThoughtToBlocks([], thoughtChunk);
+  if (!cleaned) return sessions;
 
   return updateAssistantMessage(sessions, sessionId, assistantId, (msg) => {
-    const blocks = [...(msg.blocks || [])];
-    const lastBlock = blocks[blocks.length - 1];
-
-    if (lastBlock && lastBlock.type === 'reasoning_step') {
-      blocks[blocks.length - 1] = {
-        ...lastBlock,
-        thought: (lastBlock.thought || '') + cleanThought,
-        status: 'running',
-      };
-    } else {
-      const nextStep: ReasoningStepBlock = {
-        type: 'reasoning_step',
-        id: makeBlockId('rstep', blocks.length),
-        thought: cleanThought,
-        tools: [],
-        status: 'running',
-      };
-      blocks.push(nextStep);
-    }
-
+    const res = appendThoughtToBlocks(msg.blocks || [], thoughtChunk);
     return {
       ...msg,
-      thought: (msg.thought || '') + cleanThought,
-      blocks,
+      thought: (msg.thought || '') + res.cleaned,
+      blocks: res.blocks,
     };
   });
 }
@@ -192,40 +173,20 @@ export function applyToolAction(
   sessionId: string,
   assistantId: string,
   toolName: string,
-  toolInput: unknown
+  toolInput: unknown,
+  toolId?: string
 ): ChatSession[] {
   return updateAssistantMessage(sessions, sessionId, assistantId, (msg) => {
     const existingTools = msg.tools || [];
     const newToolItem: ToolTraceItem = {
+      ...(toolId ? { id: toolId } : {}),
       tool: toolName,
       input: toolInput,
       output: null,
       status: 'running',
     };
 
-    const nextBlocks = [...(msg.blocks || [])];
-    const lastIdx = nextBlocks.length - 1;
-    const lastBlock = lastIdx >= 0 ? nextBlocks[lastIdx] : undefined;
-
-    if (lastBlock && lastBlock.type === 'reasoning_step') {
-      nextBlocks[lastIdx] = {
-        ...lastBlock,
-        tools: [...(lastBlock.tools || []), newToolItem],
-        status: 'running',
-      };
-    } else {
-      nextBlocks.push({
-        type: 'reasoning_step',
-        id: makeBlockId('rstep', nextBlocks.length),
-        thought: '',
-        tools: [newToolItem],
-        status: 'running',
-      });
-    }
-
-    if (toolName === 'manage_todos' && !nextBlocks.some((b) => b.type === 'todo')) {
-      nextBlocks.push({ type: 'todo' });
-    }
+    const nextBlocks = appendToolActionToBlocks(msg.blocks || [], newToolItem);
 
     let nextTodos = msg.todos || [];
     if (toolName !== 'manage_todos' && nextTodos.length > 0) {
@@ -253,40 +214,36 @@ export function applyToolObservation(
   sessions: ChatSession[],
   sessionId: string,
   assistantId: string,
-  output: unknown
+  output: unknown,
+  toolId?: string
 ): ChatSession[] {
   return updateAssistantMessage(sessions, sessionId, assistantId, (msg) => {
     const tools = [...(msg.tools || [])];
     if (tools.length > 0) {
-      const lastIdx = tools.length - 1;
-      tools[lastIdx] = { ...tools[lastIdx], output, status: 'done' };
-    }
-
-    const blocks = [...(msg.blocks || [])];
-    for (let i = blocks.length - 1; i >= 0; i--) {
-      const block = blocks[i];
-      if (block.type !== 'reasoning_step') continue;
-
-      const stepTools = [...(block.tools || [])];
-      let updated = false;
-      for (let j = stepTools.length - 1; j >= 0; j--) {
-        if (stepTools[j].status === 'running') {
-          stepTools[j] = { ...stepTools[j], output, status: 'done' };
-          updated = true;
-          break;
+      let targetIdx = -1;
+      if (toolId) {
+        for (let i = tools.length - 1; i >= 0; i--) {
+          if (tools[i].id === toolId) {
+            targetIdx = i;
+            break;
+          }
         }
       }
-      if (updated) {
-        const allDone = stepTools.every((t) => t.status === 'done');
-        blocks[i] = {
-          ...block,
-          tools: stepTools,
-          status: allDone ? 'done' : 'running',
-        };
-        break;
+      if (targetIdx === -1) {
+        for (let i = tools.length - 1; i >= 0; i--) {
+          if (tools[i].status === 'running') {
+            targetIdx = i;
+            break;
+          }
+        }
       }
+      if (targetIdx === -1) {
+        targetIdx = tools.length - 1;
+      }
+      tools[targetIdx] = { ...tools[targetIdx], output, status: 'done' };
     }
 
+    const blocks = applyToolObservationToBlocks(msg.blocks || [], toolId, output, true);
     return { ...msg, tools, blocks };
   });
 }
@@ -392,34 +349,17 @@ export function applyAnswerDelta(
   assistantId: string,
   deltaText: string
 ): ChatSession[] {
-  const cleanDelta = String(deltaText || '').replace(/<\/?think>/gi, '');
-  if (!cleanDelta) return sessions;
+  const { appendedText } = appendTextDeltaToBlocks([], deltaText);
+  if (!appendedText && !deltaText.trim()) return sessions;
 
   return updateAssistantMessage(sessions, sessionId, assistantId, (msg) => {
-    const prevBlocks = msg.blocks || [];
-    const lastBlock = prevBlocks[prevBlocks.length - 1];
-    if ((!lastBlock || lastBlock.type !== 'text') && !cleanDelta.trim()) {
-      return msg;
-    }
-
-    const blocks: MessageBlock[] = prevBlocks.map((b) =>
-      b.type === 'reasoning_step' && b.status === 'running' ? { ...b, status: 'done' } : b
-    );
-
-    const last = blocks[blocks.length - 1];
-    if (last && last.type === 'text') {
-      blocks[blocks.length - 1] = {
-        ...last,
-        content: (last.content || '') + cleanDelta,
-      };
-    } else {
-      blocks.push({ type: 'text', content: cleanDelta.replace(/^\s+/, '') });
-    }
+    const res = appendTextDeltaToBlocks(msg.blocks || [], deltaText);
+    if (!res.appendedText) return msg;
 
     return {
       ...msg,
-      content: (msg.content || '') + cleanDelta,
-      blocks,
+      content: (msg.content || '') + res.appendedText,
+      blocks: res.blocks,
     };
   });
 }
@@ -433,11 +373,7 @@ export function applyStreamError(
   return updateAssistantMessage(sessions, sessionId, assistantId, (msg) => {
     const errBlock = `\n\n**Error:** ${errorText}`;
     const blocks: MessageBlock[] = [
-      ...(msg.blocks || []).map((b) =>
-        b.type === 'reasoning_step' && b.status === 'running'
-          ? { ...b, status: 'done' as const }
-          : b
-      ),
+      ...markRunningStepsDoneInBlocks(msg.blocks || []),
       { type: 'text', content: errBlock },
     ];
     return {
@@ -459,15 +395,7 @@ export function applyStreamFinish(
     const completedTodos = Array.isArray(msg.todos)
       ? msg.todos.map((t) => ({ ...t, status: 'completed' as const }))
       : [];
-    const settledBlocks: MessageBlock[] = (msg.blocks || []).map((b) =>
-      b.type === 'reasoning_step' && b.status === 'running'
-        ? {
-            ...b,
-            status: 'done' as const,
-            tools: b.tools.map((t) => ({ ...t, status: 'done' as const })),
-          }
-        : b
-    );
+    const settledBlocks = markRunningStepsDoneInBlocks(msg.blocks || [], true);
     return {
       ...msg,
       todos: completedTodos,

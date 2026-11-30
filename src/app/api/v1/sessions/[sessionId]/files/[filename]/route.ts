@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveRequestAuth } from '@/system/auth';
 import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 
 function getContentType(filename: string, fileType?: string): string {
   const ext = (filename.split('.').pop() || fileType || '').toLowerCase();
@@ -23,29 +24,30 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ sessionId: string; filename: string }> }
 ) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { sessionId, filename } = await context.params;
     if (!sessionId || !filename) {
-      return NextResponse.json({ error: 'Session ID and filename are required' }, { status: 400 });
+      throw new AppError(400, 'BAD_REQUEST', 'Session ID and filename are required');
     }
 
     const session = await ChatSessionRepository.getSession(sessionId);
     if (session && String(session.user_id || 'default') !== auth.userId) {
-      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+      throw new AppError(404, 'NOT_FOUND', 'Session not found');
     }
 
     const decodedFilename = decodeURIComponent(filename);
     const file = await SessionFilesRepository.getFile(sessionId, decodedFilename, auth.userId);
 
     if (!file) {
-      return NextResponse.json(
-        { error: `File '${decodedFilename}' not found in session '${sessionId}'` },
-        { status: 404 }
+      throw new AppError(
+        404,
+        'NOT_FOUND',
+        `File '${decodedFilename}' not found in session '${sessionId}'`
       );
     }
 
@@ -67,32 +69,27 @@ export async function GET(
         'Cache-Control': isInlineImage ? 'private, max-age=300' : 'no-cache',
       },
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to download session file' },
-      { status: 500 }
-    );
-  }
+  });
 }
 
 export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ sessionId: string; filename: string }> }
 ) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { sessionId, filename } = await context.params;
     if (!sessionId || !filename) {
-      return NextResponse.json({ error: 'Session ID and filename are required' }, { status: 400 });
+      throw new AppError(400, 'BAD_REQUEST', 'Session ID and filename are required');
     }
 
     const session = await ChatSessionRepository.getSession(sessionId);
     if (session && String(session.user_id || 'default') !== auth.userId) {
-      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+      throw new AppError(404, 'NOT_FOUND', 'Session not found');
     }
 
     const decodedFilename = decodeURIComponent(filename);
@@ -107,10 +104,5 @@ export async function DELETE(
       session_id: sessionId,
       filename: decodedFilename,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to delete session file' },
-      { status: 500 }
-    );
-  }
+  });
 }

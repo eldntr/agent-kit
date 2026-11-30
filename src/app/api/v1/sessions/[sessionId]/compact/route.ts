@@ -4,12 +4,13 @@ import { compactConversationHistory } from '@/llm/compactor';
 import { resolveRequestAuth } from '@/system/auth';
 import { appConfig } from '@/system/config/env';
 import { ChatSessionRepository } from '@/system/db/chat-repo';
+import { AppError, withApiHandler } from '@/system/http/api-handler';
 
 export async function POST(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
-  try {
+  return withApiHandler(req, async () => {
     const auth = await resolveRequestAuth(req);
     if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+      throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
     const { sessionId } = await context.params;
@@ -62,10 +63,5 @@ export async function POST(req: NextRequest, context: { params: Promise<{ sessio
       tokens_after: result.tokensAfter,
       ...dbUpdate,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Failed to compact session' },
-      { status: 500 }
-    );
-  }
+  });
 }

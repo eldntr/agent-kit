@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useAppBranding } from '../../../context/AppBrandingContext';
-import type { ChatMessage as ChatMessageType } from '../../../../shared';
+import type { ChatAttachment, ChatMessage as ChatMessageType } from '../../../../shared';
 import { AgentLogo } from '../../../ui';
 import {
   buildChartPlacementPlan,
@@ -21,10 +21,28 @@ import styles from './chat.module.css';
 
 interface ChatMessageProps {
   message: ChatMessageType;
+  regeneratePrompt?: string;
+  onRegeneratePrompt?: (prompt: string, attachments?: ChatAttachment[]) => void;
   onRegenerate?: () => void;
 }
 
-export default function ChatMessage({ message, onRegenerate }: ChatMessageProps) {
+const ChatMessage = React.memo(function ChatMessage({
+  message,
+  regeneratePrompt,
+  onRegeneratePrompt,
+  onRegenerate,
+}: ChatMessageProps) {
+  const handleRegenerateClick = useCallback(() => {
+    if (onRegenerate) {
+      onRegenerate();
+      return;
+    }
+    if (regeneratePrompt && onRegeneratePrompt) {
+      onRegeneratePrompt(regeneratePrompt);
+    }
+  }, [onRegenerate, regeneratePrompt, onRegeneratePrompt]);
+
+  const canRegenerate = Boolean(onRegenerate || (regeneratePrompt && onRegeneratePrompt));
   const branding = useAppBranding();
   const isUser = message.role === 'user';
 
@@ -139,9 +157,14 @@ export default function ChatMessage({ message, onRegenerate }: ChatMessageProps)
         )}
 
         {!isStreaming && (hasAnswer || normalizedBlocks.length > 0) && (
-          <MessageActionBar content={contentStr} onRegenerate={onRegenerate} />
+          <MessageActionBar
+            content={contentStr}
+            onRegenerate={canRegenerate ? handleRegenerateClick : undefined}
+          />
         )}
       </div>
     </div>
   );
-}
+});
+
+export default ChatMessage;
