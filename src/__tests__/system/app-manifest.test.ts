@@ -11,7 +11,7 @@ import {
   loadAppBranding,
   loadAppManifest,
   loadBuiltInToolsConfig,
-} from '../../system/config/app-manifest';
+} from '../../infra/config/app-manifest';
 import {
   buildStorageKey,
   DEFAULT_APP_BRANDING,

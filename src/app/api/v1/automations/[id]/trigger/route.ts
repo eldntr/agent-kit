@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { executeAutomationRun } from '@/system/automations/executor';
-import { AutomationRepository } from '@/system/db/automation-repo';
-import { withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, triggerAutomationSchema } from '@/system/http/validation';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { executeAutomationRun } from '@/server/use-cases/automations/run-automation';
+import { AutomationRepository } from '@/infra/db/automation-repo';
+import { withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, triggerAutomationSchema } from '@/server/http/validation';
 
 export const maxDuration = 180;
 export const dynamic = 'force-dynamic';

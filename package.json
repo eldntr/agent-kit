@@ -10,9 +10,9 @@
     "lint": "biome check src",
     "lint:fix": "biome check --write src",
     "format": "biome format --write src",
-    "db:migrate": "rm -rf /tmp/agent-kit-migrate && tsc --outDir /tmp/agent-kit-migrate --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/system/db/migrations/cli.ts && NODE_PATH=./node_modules node /tmp/agent-kit-migrate/system/db/migrations/cli.js up && rm -rf /tmp/agent-kit-migrate",
-    "db:rollback": "rm -rf /tmp/agent-kit-migrate && tsc --outDir /tmp/agent-kit-migrate --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/system/db/migrations/cli.ts && NODE_PATH=./node_modules node /tmp/agent-kit-migrate/system/db/migrations/cli.js down && rm -rf /tmp/agent-kit-migrate",
-    "worker:start": "rm -rf /tmp/agent-kit-worker && tsc --outDir /tmp/agent-kit-worker --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/system/queue/worker.ts && NODE_PATH=./node_modules node /tmp/agent-kit-worker/system/queue/worker.js",
+    "db:migrate": "rm -rf /tmp/agent-kit-migrate && tsc --outDir /tmp/agent-kit-migrate --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/infra/db/migrations/cli.ts && NODE_PATH=./node_modules node /tmp/agent-kit-migrate/infra/db/migrations/cli.js up && rm -rf /tmp/agent-kit-migrate",
+    "db:rollback": "rm -rf /tmp/agent-kit-migrate && tsc --outDir /tmp/agent-kit-migrate --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/infra/db/migrations/cli.ts && NODE_PATH=./node_modules node /tmp/agent-kit-migrate/infra/db/migrations/cli.js down && rm -rf /tmp/agent-kit-migrate",
+    "worker:start": "rm -rf /tmp/agent-kit-worker && tsc --outDir /tmp/agent-kit-worker --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/server/workers/queue-worker.ts && NODE_PATH=./node_modules node /tmp/agent-kit-worker/server/workers/queue-worker.js",
     "test": "rm -rf /tmp/agent-kit-test-out && tsc --outDir /tmp/agent-kit-test-out --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/__tests__/**/*.test.ts && NODE_PATH=./node_modules node --test /tmp/agent-kit-test-out/__tests__/*/*.test.js && rm -rf /tmp/agent-kit-test-out"
   },
   "dependencies": {

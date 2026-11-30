@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { AutomationRepository, AutomationRunsRepository } from '@/system/db/automation-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { AutomationRepository, AutomationRunsRepository } from '@/infra/db/automation-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   return withApiHandler(req, async () => {

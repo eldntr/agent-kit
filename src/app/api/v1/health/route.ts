@@ -1,11 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getSchedulerStatus } from '@/system/automations/cron-scheduler';
-import { getAppBranding } from '@/system/config/app-manifest';
-import { getDb } from '@/system/db/connection';
-import { withApiHandler } from '@/system/http/api-handler';
-import { logger } from '@/system/observability/logger';
-import { isRedisConfigured, pingRedis } from '@/system/redis/client';
-import { SANDBOX_ENGINE } from '@/system/sandbox/runner';
+import { getSchedulerStatus } from '@/server/workers/cron-scheduler';
+import { getAppBranding } from '@/infra/config/app-manifest';
+import { getDb } from '@/infra/db/connection';
+import { withApiHandler } from '@/server/http/api-handler';
+import { logger } from '@/infra/observability/logger';
+import { isRedisConfigured, pingRedis } from '@/infra/redis/client';
+import { SANDBOX_ENGINE } from '@/infra/sandbox/runner';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(

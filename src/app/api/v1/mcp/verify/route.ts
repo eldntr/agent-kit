@@ -1,11 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { connectMcpClientWithTimeout, withMcpTimeout } from '@/llm/mcp/client-manager';
-import { resolveRequestAuth } from '@/system/auth';
-import { appConfig } from '@/system/config/env';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, verifyMcpServerSchema } from '@/system/http/validation';
-import { assertSafeOutboundUrl } from '@/system/security/ssrf';
+import {
+  connectMcpClientWithTimeout,
+  withMcpTimeout,
+} from '@/infra/llm-providers/mcp-client-manager';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { appConfig } from '@/infra/config/env';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, verifyMcpServerSchema } from '@/server/http/validation';
+import { assertSafeOutboundUrl } from '@/infra/security/ssrf';
 
 export async function POST(req: NextRequest) {
   return withApiHandler(req, async () => {

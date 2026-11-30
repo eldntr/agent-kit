@@ -1,13 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStreamWithRetryAndFallback, isRetryableLlmError } from '../../llm/client';
 import {
-  createPendingApproval,
-  doesToolRequireApproval,
-  resolvePendingApproval,
-} from '../../llm/approval';
-import { compactConversationHistory } from '../../llm/compactor';
-import { getToolDomain, selectSingleStageToolBatch } from '../../llm/orchestrator/stage-gate';
+  createStreamWithRetryAndFallback,
+  isRetryableLlmError,
+} from '../../infra/llm-providers/openai-client';
+import { doesToolRequireApproval } from '../../agent/policy/approval-policy';
+import { compactConversationHistory } from '../../agent/context/history-compactor';
+import { getToolDomain, selectSingleStageToolBatch } from '../../agent/policy/stage-gate';
+import { createPendingApproval, resolvePendingApproval } from '../../infra/redis/approval-broker';
 
 describe('agent resilience, HITL gate, compaction & domain-agnostic stage gate', () => {
   it('classifies retryable errors, retries transient 429s, and falls back across models', async () => {

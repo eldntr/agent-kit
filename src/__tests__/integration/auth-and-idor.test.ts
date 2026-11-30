@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { NextRequest } from 'next/server';
-import { isToolAllowed } from '../../llm/orchestrator/orchestrator';
-import { hasApiKeyScope, resolveRequestAuth, signSessionToken } from '../../system/auth';
-import { appConfig, loadConfig } from '../../system/config/env';
-import { closeDb } from '../../system/db/connection';
+import { isToolAllowed } from '../../agent/orchestrator/orchestrator';
+import { hasApiKeyScope, resolveRequestAuth, signSessionToken } from '../../server/http/auth';
+import { appConfig, loadConfig } from '../../infra/config/env';
+import { closeDb } from '../../infra/db/connection';
 import {
   chatStreamSchema,
   isSafeIdentifier,
   sanitizeFilename,
   validateBody,
-} from '../../system/http/validation';
-import { closeRedisClients } from '../../system/redis/client';
+} from '../../server/http/validation';
+import { closeRedisClients } from '../../infra/redis/client';
 
 describe('Security: Auth enforcement, API key scopes, production config & input sanitization', () => {
   after(async () => {

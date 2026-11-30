@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MongoClient } from 'mongodb';
 import Redis from 'ioredis';
-import { createPendingApproval, resolvePendingApproval } from '../../llm/approval';
-import { withMcpTimeout } from '../../llm/mcp/client-manager';
+import { createPendingApproval, resolvePendingApproval } from '../../infra/redis/approval-broker';
+import { withMcpTimeout } from '../../infra/llm-providers/mcp-client-manager';
 import {
   ALL_MIGRATIONS,
   rollbackLastMigration,
   runPendingMigrations,
-} from '../../system/db/migrations';
-import { logger, runWithRequestContext } from '../../system/observability/logger';
+} from '../../infra/db/migrations';
+import { logger, runWithRequestContext } from '../../infra/observability/logger';
 
 describe('Resilience: HITL caps, MCP timeout cleanup, structured logger & live DB/Redis', () => {
   it('enforces per-user pending approval caps and cancels cleanly on AbortSignal', async () => {

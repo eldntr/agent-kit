@@ -7,7 +7,7 @@ import {
   MIGRATIONS_COLLECTION,
   rollbackLastMigration,
   runPendingMigrations,
-} from '../../system/db/migrations';
+} from '../../infra/db/migrations';
 
 interface FakeCollectionState {
   docs: Array<Record<string, any>>;

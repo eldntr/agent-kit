@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDefaultModelId } from '../../llm/client';
+import { getDefaultModelId } from '../../infra/llm-providers/openai-client';
 
 describe('llm client default model resolution', () => {
   it('defaults to deepseek/deepseek-chat when env is empty or whitespace', () => {

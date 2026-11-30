@@ -4,7 +4,7 @@ import {
   extractTrustedClientIp,
   RATE_LIMIT_TIERS,
   resolveRateLimitTier,
-} from './system/http/rate-limit';
+} from './server/http/rate-limit';
 
 const limiters = {
   auth: createRateLimiter({

@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { isValidCronExpression } from '@/system/automations/cron-scheduler';
-import { AutomationRepository } from '@/system/db/automation-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, updateAutomationSchema } from '@/system/http/validation';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { isValidCronExpression } from '@/server/workers/cron-scheduler';
+import { AutomationRepository } from '@/infra/db/automation-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, updateAutomationSchema } from '@/server/http/validation';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   return withApiHandler(req, async () => {

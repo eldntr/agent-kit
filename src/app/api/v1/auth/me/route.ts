@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { UserRepository } from '@/system/db/auth-repo';
-import { withApiHandler } from '@/system/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { UserRepository } from '@/infra/db/auth-repo';
+import { withApiHandler } from '@/server/http/api-handler';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

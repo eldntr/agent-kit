@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { Db } from 'mongodb';
 import { NextRequest } from 'next/server';
-import { resolveRequestAuth, SESSION_COOKIE_NAME, signSessionToken } from '../../system/auth';
-import { appConfig } from '../../system/config/env';
-import { architectureAndCanonicalUsersMigration } from '../../system/db/migrations/003_architecture_and_canonical_users';
+import { resolveRequestAuth, SESSION_COOKIE_NAME, signSessionToken } from '../../server/http/auth';
+import { appConfig } from '../../infra/config/env';
+import { architectureAndCanonicalUsersMigration } from '../../infra/db/migrations/003_architecture_and_canonical_users';
 
 function createMockMigrationDb(): {
   db: Db;

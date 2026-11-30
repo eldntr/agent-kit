@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { ApiKeysRepository } from '@/system/db/auth-repo';
-import { withApiHandler } from '@/system/http/api-handler';
-import { createApiKeySchema, parseJsonBody } from '@/system/http/validation';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ApiKeysRepository } from '@/infra/db/auth-repo';
+import { withApiHandler } from '@/server/http/api-handler';
+import { createApiKeySchema, parseJsonBody } from '@/server/http/validation';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

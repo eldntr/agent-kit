@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { ApiKeysRepository } from '@/system/db/auth-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ApiKeysRepository } from '@/infra/db/auth-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ keyId: string }> }) {
   return withApiHandler(req, async () => {

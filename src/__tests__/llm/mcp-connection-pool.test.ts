@@ -6,7 +6,7 @@ import {
   McpConnectionPool,
   type MCPToolEntry,
   type PooledMcpClientLike,
-} from '../../llm/mcp/client-manager';
+} from '../../infra/llm-providers/mcp-client-manager';
 
 describe('McpConnectionPool', () => {
   it('generates canonical pool keys independent of header key order', () => {

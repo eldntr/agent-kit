@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SESSION_COOKIE_NAME, signSessionToken, verifySessionToken } from '../../system/auth';
-import { generateRawApiKey, hashApiKey } from '../../system/db/auth-repo';
+import { SESSION_COOKIE_NAME, signSessionToken, verifySessionToken } from '../../server/http/auth';
+import { generateRawApiKey, hashApiKey } from '../../infra/db/auth-repo';
 
 describe('auth signing and API key security', () => {
   it('signs and verifies HMAC-SHA256 session tokens with expiry & tamper rejection', () => {

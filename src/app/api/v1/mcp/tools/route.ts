@@ -1,8 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getMcpServerStatus, getSystemMcpTools } from '@/llm/mcp/client-manager';
-import { buildSessionAndBuiltinTools } from '@/llm/tools';
-import { resolveRequestAuth } from '@/system/auth';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
+import { buildSessionAndBuiltinTools } from '@/agent/tools';
+import { getMcpServerStatus, getSystemMcpTools } from '@/infra/llm-providers/mcp-client-manager';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { createDefaultAgentRuntimePorts } from '@/server/wiring/agent-runtime';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {
@@ -11,8 +12,9 @@ export async function GET(req: NextRequest) {
       throw new AppError(auth.status ?? 401, 'UNAUTHORIZED', auth.error);
     }
 
+    const ports = createDefaultAgentRuntimePorts();
     const [mcpTools, servers] = await Promise.all([getSystemMcpTools(), getMcpServerStatus()]);
-    const localTools = buildSessionAndBuiltinTools('status-check', auth.userId);
+    const localTools = buildSessionAndBuiltinTools('status-check', auth.userId, ports);
 
     const toolsSummary = [
       ...localTools.map((t) => ({

@@ -5,7 +5,7 @@ import {
   getSessionDecision,
   isAutomationSession,
   partitionAndGroupSessions,
-} from '../../client/features/sidebar/session-grouping';
+} from '../../client/shell/sidebar/session-grouping';
 import type { ChatSession } from '../../shared';
 
 function makeSession(overrides: Partial<ChatSession>): ChatSession {

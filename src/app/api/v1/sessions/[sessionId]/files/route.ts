@@ -1,14 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ChatSessionRepository, SessionFilesRepository } from '@/infra/db/chat-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
 import {
   isSafeIdentifier,
   parseJsonBody,
   sanitizeFilename,
   saveSessionFileSchema,
-} from '@/system/http/validation';
-import { syncFileToSandbox } from '@/system/sandbox/runner';
+} from '@/server/http/validation';
+import { syncFileToSandbox } from '@/infra/sandbox/runner';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   return withApiHandler(req, async () => {

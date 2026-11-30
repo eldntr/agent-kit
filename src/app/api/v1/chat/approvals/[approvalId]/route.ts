@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolvePendingApprovalAsync } from '@/llm/approval';
-import { resolveRequestAuth } from '@/system/auth';
-import { withApiHandler } from '@/system/http/api-handler';
-import { approvalDecisionSchema, parseJsonBody } from '@/system/http/validation';
+import { resolvePendingApprovalAsync } from '@/infra/redis/approval-broker';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { withApiHandler } from '@/server/http/api-handler';
+import { approvalDecisionSchema, parseJsonBody } from '@/server/http/validation';
 
 export async function POST(req: NextRequest, context: { params: Promise<{ approvalId: string }> }) {
   return withApiHandler(req, async () => {

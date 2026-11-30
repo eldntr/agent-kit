@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { SkillsRepository } from '@/system/db/catalog-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
-import { createSkillSchema, parseJsonBody } from '@/system/http/validation';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { SkillsRepository } from '@/infra/db/catalog-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { createSkillSchema, parseJsonBody } from '@/server/http/validation';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

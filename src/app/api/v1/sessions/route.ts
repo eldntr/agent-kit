@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { ChatSessionRepository } from '@/system/db/chat-repo';
-import { withApiHandler } from '@/system/http/api-handler';
-import { createSessionSchema, parseJsonBody } from '@/system/http/validation';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ChatSessionRepository } from '@/infra/db/chat-repo';
+import { withApiHandler } from '@/server/http/api-handler';
+import { createSessionSchema, parseJsonBody } from '@/server/http/validation';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { ChatAttachment, ChatMessage, ChatSession } from '../../../../shared';
 import type { CustomMcpServer } from '../../../../shared';
 import type { UserSettings } from '../../../../shared';
@@ -61,6 +61,9 @@ export function useChatTurn({
   activeModel,
   userSettings,
 }: UseChatTurnParams) {
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+
   return useCallback(
     async (promptText?: string, attachments?: ChatAttachment[]) => {
       const rawText = promptText || '';
@@ -71,7 +74,7 @@ export function useChatTurn({
       if (!textToSend || isLoading) return;
 
       const resolvedModel = activeModel.trim() || userSettings.model;
-      let currentSession = sessions.find((s) => s.id === activeSessionId);
+      let currentSession = sessionsRef.current.find((s) => s.id === activeSessionId);
       if (!currentSession) {
         currentSession = await handleNewSession(textToSend, resolvedModel);
       }
@@ -164,7 +167,6 @@ export function useChatTurn({
     },
     [
       isLoading,
-      sessions,
       activeSessionId,
       handleNewSession,
       updateSessionMessages,

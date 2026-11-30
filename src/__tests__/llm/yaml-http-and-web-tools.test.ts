@@ -3,19 +3,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { getToolDomain, selectSingleStageToolBatch } from '../../llm/orchestrator/stage-gate';
+import { getToolDomain, selectSingleStageToolBatch } from '../../agent/policy/stage-gate';
 import {
   buildSessionAndBuiltinTools,
   registerToolProvider,
   unregisterToolProvider,
-} from '../../llm/tools';
-import { buildDeclarativeHttpTools } from '../../llm/tools/http-service-tools';
-import { buildWebTools, extractReadableTextFromHtml } from '../../llm/tools/web-tools';
+} from '../../agent/tools';
+import { buildDeclarativeHttpTools } from '../../agent/tools/http-service-tools';
+import { buildWebTools, extractReadableTextFromHtml } from '../../agent/tools/web-tools';
 import {
   clearAppManifestCache,
   getConfigDir,
   loadBuiltInToolsConfig,
-} from '../../system/config/app-manifest';
+} from '../../infra/config/app-manifest';
+import { assertSafeOutboundUrl } from '../../infra/security/ssrf';
+import { createDefaultAgentRuntimePorts } from '../../server/wiring/agent-runtime';
 
 describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool registry', () => {
   afterEach(() => {
@@ -106,53 +108,57 @@ describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool regi
     }) as typeof fetch;
 
     try {
-      const tools = buildDeclarativeHttpTools({
-        docs_lookup: {
-          enabled: true,
-          domain: 'docs',
-          requires_approval: false,
-          description: 'Search public docs API.',
-          parameters: {
-            topic: { type: 'string', required: true },
-            limit: { type: 'integer', default: 2 },
+      const runtimePorts = createDefaultAgentRuntimePorts();
+      const tools = buildDeclarativeHttpTools(
+        {
+          docs_lookup: {
+            enabled: true,
+            domain: 'docs',
+            requires_approval: false,
+            description: 'Search public docs API.',
+            parameters: {
+              topic: { type: 'string', required: true },
+              limit: { type: 'integer', default: 2 },
+            },
+            http: {
+              url: 'https://93.184.216.34/v1',
+              method: 'GET',
+              path: '/v1/topics/{{topic}}',
+              query_params: { max: '{{limit}}', optional_empty: '{{unused}}' },
+              headers: { 'X-Api-Key': 'secret-token', EmptyHeader: '' },
+              response_path: 'data.items',
+              limit_param: 'limit',
+              pick_fields: { title: 'title', summary: 'content|snippet' },
+            },
           },
-          http: {
-            url: 'https://93.184.216.34/v1',
-            method: 'GET',
-            path: '/v1/topics/{{topic}}',
-            query_params: { max: '{{limit}}', optional_empty: '{{unused}}' },
-            headers: { 'X-Api-Key': 'secret-token', EmptyHeader: '' },
-            response_path: 'data.items',
-            limit_param: 'limit',
-            pick_fields: { title: 'title', summary: 'content|snippet' },
+          ticket_create: {
+            enabled: true,
+            domain: 'tickets',
+            requires_approval: true,
+            description: 'Create issue ticket.',
+            parameters: {
+              title: { type: 'string', required: true },
+              priority: { type: 'integer', default: 1 },
+            },
+            http: {
+              url: 'https://93.184.216.34',
+              method: 'POST',
+              path: '/tickets',
+              body: { title: '{{title}}', priority: '{{priority}}' },
+            },
+          },
+          ssrf_bad: {
+            enabled: true,
+            description: 'Blocked localhost URL',
+            http: {
+              url: 'http://127.0.0.1:8080',
+              method: 'GET',
+              path: '/secret',
+            },
           },
         },
-        ticket_create: {
-          enabled: true,
-          domain: 'tickets',
-          requires_approval: true,
-          description: 'Create issue ticket.',
-          parameters: {
-            title: { type: 'string', required: true },
-            priority: { type: 'integer', default: 1 },
-          },
-          http: {
-            url: 'https://93.184.216.34',
-            method: 'POST',
-            path: '/tickets',
-            body: { title: '{{title}}', priority: '{{priority}}' },
-          },
-        },
-        ssrf_bad: {
-          enabled: true,
-          description: 'Blocked localhost URL',
-          http: {
-            url: 'http://127.0.0.1:8080',
-            method: 'GET',
-            path: '/secret',
-          },
-        },
-      });
+        runtimePorts
+      );
 
       assert.equal(tools.length, 3);
       assert.equal(tools[0].domain, 'docs');
@@ -199,7 +205,10 @@ describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool regi
       })) as typeof fetch;
 
     try {
-      const [webFetchTool] = buildWebTools();
+      const runtimePorts = createDefaultAgentRuntimePorts();
+      const [webFetchTool] = buildWebTools({
+        outboundGuard: { assertSafeUrl: assertSafeOutboundUrl },
+      });
       const fetched = JSON.parse(await webFetchTool.execute({ url: 'https://93.184.216.34/docs' }));
       assert.ok(fetched.content.includes('Clean body text'));
 
@@ -223,7 +232,11 @@ describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool regi
       },
     ]);
 
-    const assembled = buildSessionAndBuiltinTools('sess_yaml_test', 'default');
+    const assembled = buildSessionAndBuiltinTools(
+      'sess_yaml_test',
+      'default',
+      createDefaultAgentRuntimePorts()
+    );
     const names = new Set(assembled.map((t) => t.name));
     assert.ok(names.has('web_fetch'));
     assert.ok(names.has('serp_search'));

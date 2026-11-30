@@ -4,15 +4,15 @@ import {
   formatCronMinuteKey,
   isValidCronExpression,
   matchesCronExpression,
-} from '../../system/automations/cron-scheduler';
-import { extractStructuredJson } from '../../system/automations/executor';
+} from '../../server/workers/cron-scheduler';
+import { extractStructuredJson } from '../../server/use-cases/automations/run-automation';
 import {
   registerAutomationPostPlugin,
   resolveAutomationPlugins,
   runAutomationPostPlugins,
   unregisterAutomationPostPlugin,
-} from '../../system/automations/plugins';
-import type { AutomationRecord } from '../../system/db/automation-repo';
+} from '../../server/use-cases/automations/plugins';
+import type { AutomationRecord } from '../../infra/db/automation-repo';
 
 function makeAutomation(overrides: Partial<AutomationRecord> = {}): AutomationRecord {
   return {

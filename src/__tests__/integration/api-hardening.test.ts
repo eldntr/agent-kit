@@ -4,7 +4,7 @@ import {
   createRateLimiter,
   RATE_LIMIT_TIERS,
   resolveRateLimitTier,
-} from '../../system/http/rate-limit';
+} from '../../server/http/rate-limit';
 import {
   approvalDecisionSchema,
   createApiKeySchema,
@@ -16,7 +16,7 @@ import {
   saveMemorySchema,
   saveModelSchema,
   validateBody,
-} from '../../system/http/validation';
+} from '../../server/http/validation';
 
 describe('API hardening: rate limiting & Zod request validation', () => {
   it('resolves tiered rate limits per endpoint and enforces 429 cutoff + window reset', () => {

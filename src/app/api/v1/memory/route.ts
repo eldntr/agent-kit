@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { UserMemoryRepository } from '@/system/db/chat-repo';
-import { withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, saveMemorySchema } from '@/system/http/validation';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { UserMemoryRepository } from '@/infra/db/chat-repo';
+import { withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, saveMemorySchema } from '@/server/http/validation';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

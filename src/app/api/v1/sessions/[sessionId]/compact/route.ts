@@ -1,10 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { createOpenAIClient } from '@/llm/client';
-import { compactConversationHistory } from '@/llm/compactor';
-import { resolveRequestAuth } from '@/system/auth';
-import { appConfig } from '@/system/config/env';
-import { ChatSessionRepository } from '@/system/db/chat-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
+import { compactConversationHistory } from '@/agent/context/history-compactor';
+import { appConfig } from '@/infra/config/env';
+import { ChatSessionRepository } from '@/infra/db/chat-repo';
+import { createOpenAIClient } from '@/infra/llm-providers/openai-client';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
 
 export async function POST(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   return withApiHandler(req, async () => {

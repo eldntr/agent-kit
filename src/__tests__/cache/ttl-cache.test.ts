@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { TtlCache } from '../../system/cache/ttl-cache';
+import { TtlCache } from '../../infra/cache/ttl-cache';
 
 describe('TtlCache', () => {
   it('returns cached values before TTL and expires after TTL', async () => {

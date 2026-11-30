@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type OpenAI from 'openai';
-import { BlockAccumulator } from '../../llm/orchestrator/block-accumulator';
-import { buildSystemPromptSection } from '../../llm/orchestrator/prompt-builder';
-import { executeToolBatch } from '../../llm/orchestrator/tool-executor';
-import type { AgentRuntimePorts } from '../../llm/ports';
-import { isToolExecutionEnvelope, type AgentToolDefinition } from '../../llm/tools';
-import { buildMemoryTools } from '../../llm/tools/memory-tools';
-import { buildTodoTools } from '../../llm/tools/todo-tools';
-import type { AgentEvent } from '../../llm/types';
+import { BlockAccumulator } from '../../agent/orchestrator/block-accumulator';
+import { buildSystemPromptSection } from '../../agent/context/prompt-builder';
+import { executeToolBatch } from '../../agent/orchestrator/tool-executor';
+import { DEFAULT_AGENT_RUNTIME_CONFIG, type AgentRuntimePorts } from '../../agent/ports';
+import { isToolExecutionEnvelope, type AgentToolDefinition } from '../../agent/tools';
+import { buildMemoryTools } from '../../agent/tools/memory-tools';
+import { buildTodoTools } from '../../agent/tools/todo-tools';
+import type { AgentEvent } from '../../agent/types';
 
 function createInMemoryPorts(): {
-  ports: Partial<AgentRuntimePorts>;
+  ports: AgentRuntimePorts;
   savedTodos: any[][];
   sessionMemory: string[];
 } {
   const savedTodos: any[][] = [];
   let sessionMemory: string[] = [];
 
-  const ports: Partial<AgentRuntimePorts> = {
+  const ports: AgentRuntimePorts = {
     sessions: {
       getSession: async (sid) => ({
         id: sid,
@@ -73,10 +73,46 @@ function createInMemoryPorts(): {
       getPrompt: async () => 'You are an injected test assistant.',
     },
     skills: {
+      getSkill: async () => null,
+      listSkills: async () => [],
       matchSkillsForQuery: async () => [
         { name: 'deep_research', title: 'Deep Research', content: 'Verify all sources.' },
       ],
     },
+    artifacts: {
+      publishSessionArtifact: async (p) => ({
+        kind: 'file',
+        name: p.filename,
+        url: `/api/v1/sessions/${p.sessionId}/files/${p.filename}`,
+      }),
+    },
+    llm: {
+      getDefaultModelId: () => 'test/model',
+      streamCompletion: async () => {
+        throw new Error('Unused in unit test');
+      },
+    },
+    mcp: {
+      getSystemTools: async () => [],
+      loadCustomTools: async () => [],
+      executeToolCall: async () => ({}),
+    },
+    approval: {
+      createPendingApproval: () => ({
+        approvalId: 'apr_test',
+        promise: Promise.resolve({ approved: true }),
+      }),
+    },
+    sandbox: {
+      runCommand: async () => ({ textOutput: 'ok', artifacts: [] }),
+    },
+    services: {
+      getService: async () => null,
+    },
+    outboundGuard: {
+      assertSafeUrl: async (u) => new URL(u),
+    },
+    config: DEFAULT_AGENT_RUNTIME_CONFIG,
   };
 
   return { ports, savedTodos, sessionMemory };

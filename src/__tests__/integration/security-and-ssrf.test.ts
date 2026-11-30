@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { NextRequest } from 'next/server';
 import { middleware } from '../../middleware';
-import { createRateLimiter, extractTrustedClientIp } from '../../system/http/rate-limit';
-import { decryptRecord, encryptRecord, maskHeaders } from '../../system/security/crypto';
-import { assertSafeOutboundUrl, isPrivateOrReservedIp } from '../../system/security/ssrf';
+import { createRateLimiter, extractTrustedClientIp } from '../../server/http/rate-limit';
+import { decryptRecord, encryptRecord, maskHeaders } from '../../infra/security/crypto';
+import { assertSafeOutboundUrl, isPrivateOrReservedIp } from '../../infra/security/ssrf';
 
 describe('Security: SSRF guard, header encryption, middleware CORS/CSP & LRU rate limit', () => {
   it('blocks loopback, RFC1918, CGNAT, metadata & IPv6 internal ranges while allowing public DNS', async () => {

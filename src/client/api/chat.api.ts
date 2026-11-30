@@ -63,6 +63,12 @@ export const chatApi = {
   openChatStream: (payload: ChatStreamRequestPayload, signal?: AbortSignal) =>
     openEventStream('/chat/stream', { ...payload }, signal),
 
+  cancelSessionTurn: (sessionId: string) =>
+    requestJson<{ success: boolean; session_id: string; cancelled: boolean }>(
+      `/sessions/${encodeURIComponent(sessionId)}/cancel`,
+      { method: 'POST' }
+    ),
+
   resolveToolApproval: (approvalId: string, approved: boolean, note?: string) =>
     requestJson<{ success: boolean; approval_id: string; approved: boolean }>(
       `/chat/approvals/${encodeURIComponent(approvalId)}`,

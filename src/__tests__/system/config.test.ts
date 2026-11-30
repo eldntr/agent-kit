@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { loadConfig } from '../../system/config/env';
+import { loadConfig } from '../../infra/config/env';
 
 describe('runtime config loader', () => {
   it('loads all default values cleanly from empty env and repository app.yaml', () => {

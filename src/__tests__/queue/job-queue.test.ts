@@ -5,7 +5,7 @@ import {
   processAutomationStreamBatch,
   type AutomationJobPayload,
   type StreamRedisLike,
-} from '../../system/queue/job-queue';
+} from '../../infra/redis/job-queue';
 
 function createMockStreamRedis(): StreamRedisLike & {
   streams: Map<string, Array<{ id: string; fields: string[] }>>;

@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { deleteSessionUseCase } from '@/server/use-cases/sessions/delete-session';
-import { resolveRequestAuth } from '@/system/auth';
-import { ChatSessionRepository } from '@/system/db/chat-repo';
-import { withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, updateSessionSchema } from '@/system/http/validation';
+import { deleteSessionUseCase } from '@/server/use-cases/chat/delete-session';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ChatSessionRepository } from '@/infra/db/chat-repo';
+import { withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, updateSessionSchema } from '@/server/http/validation';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   return withApiHandler(req, async () => {

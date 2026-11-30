@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { resolveRequestAuth } from '@/system/auth';
-import { ChatSessionRepository, SessionFilesRepository } from '@/system/db/chat-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ChatSessionRepository, SessionFilesRepository } from '@/infra/db/chat-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
 
 function getContentType(filename: string, fileType?: string): string {
   const ext = (filename.split('.').pop() || fileType || '').toLowerCase();

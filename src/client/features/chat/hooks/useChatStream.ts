@@ -43,10 +43,13 @@ export function useChatStream() {
   const [isLoading, setIsLoading] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const abortStream = useCallback(() => {
+  const abortStream = useCallback((sessionId?: string | null) => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
+    }
+    if (sessionId) {
+      void chatApi.cancelSessionTurn(sessionId).catch(() => {});
     }
   }, []);
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { NextRequest, NextResponse } from 'next/server';
-import { AppError, withApiHandler } from '../../system/http/api-handler';
+import { AppError, withApiHandler } from '../../server/http/api-handler';
 
 describe('withApiHandler & AppError', () => {
   it('propagates incoming X-Request-ID and wraps normal responses', async () => {

@@ -1,11 +1,43 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type OpenAI from 'openai';
-import { resolvePendingApproval } from '../../llm/approval';
-import { BlockAccumulator } from '../../llm/orchestrator/block-accumulator';
-import { executeToolBatch } from '../../llm/orchestrator/tool-executor';
-import type { AgentToolDefinition } from '../../llm/tools';
-import type { AgentEvent } from '../../llm/types';
+import { BlockAccumulator } from '../../agent/orchestrator/block-accumulator';
+import { executeToolBatch } from '../../agent/orchestrator/tool-executor';
+import { DEFAULT_AGENT_RUNTIME_CONFIG, type AgentRuntimePorts } from '../../agent/ports';
+import type { AgentToolDefinition } from '../../agent/tools';
+import type { AgentEvent } from '../../agent/types';
+import { createPendingApproval, resolvePendingApproval } from '../../infra/redis/approval-broker';
+
+const MOCK_EXECUTOR_PORTS: Pick<
+  AgentRuntimePorts,
+  'sessions' | 'artifacts' | 'mcp' | 'approval' | 'config'
+> = {
+  sessions: {
+    getSession: async () => null,
+    getMessages: async () => [],
+    ensureSession: async (sid) => ({ id: sid }),
+    updateSession: async () => {},
+    updateSessionTitle: async () => {},
+    addMessage: async (p) => p,
+    updateTodos: async (_sid, todos) => todos,
+    addMemoryItem: async (_sid, f) => [f],
+    removeMemoryItem: async () => [],
+  },
+  artifacts: {
+    publishSessionArtifact: async (p) => ({
+      kind: 'file',
+      name: p.filename,
+      url: `/api/v1/sessions/${p.sessionId}/files/${p.filename}`,
+    }),
+  },
+  mcp: {
+    getSystemTools: async () => [],
+    loadCustomTools: async () => [],
+    executeToolCall: async () => ({}),
+  },
+  approval: { createPendingApproval },
+  config: DEFAULT_AGENT_RUNTIME_CONFIG,
+};
 
 async function collectEvents(
   gen: AsyncGenerator<AgentEvent, void, unknown>
@@ -55,6 +87,7 @@ describe('Orchestrator tool-executor integration', () => {
       mcpToolMap: new Map(),
       accumulator,
       llmMessages,
+      ports: MOCK_EXECUTOR_PORTS,
       persistTodos: async (_sid, todos) => {
         persistedTodoSnapshots.push(todos.map((t) => ({ ...t })));
       },
@@ -116,6 +149,7 @@ describe('Orchestrator tool-executor integration', () => {
       mcpToolMap: new Map(),
       accumulator,
       llmMessages,
+      ports: MOCK_EXECUTOR_PORTS,
     });
 
     for await (const ev of gen) {
@@ -162,6 +196,7 @@ describe('Orchestrator tool-executor integration', () => {
         mcpToolMap: new Map(),
         accumulator,
         llmMessages,
+        ports: MOCK_EXECUTOR_PORTS,
       })
     );
 

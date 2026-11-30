@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { createOpenAIClient } from '@/llm/client';
-import { resolveRequestAuth } from '@/system/auth';
-import { appConfig } from '@/system/config/env';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, verifyModelSchema } from '@/system/http/validation';
+import { createOpenAIClient } from '@/infra/llm-providers/openai-client';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { appConfig } from '@/infra/config/env';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, verifyModelSchema } from '@/server/http/validation';
 
 function sanitizeErrorMessage(raw: string): string {
   return raw

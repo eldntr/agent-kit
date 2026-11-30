@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getAppBranding } from '@/system/config/app-manifest';
-import { withApiHandler } from '@/system/http/api-handler';
+import { getAppBranding } from '@/infra/config/app-manifest';
+import { withApiHandler } from '@/server/http/api-handler';
 
 export const dynamic = 'force-dynamic';
 

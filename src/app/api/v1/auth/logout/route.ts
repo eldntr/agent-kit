@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { clearSessionCookie, revokeSessionToken, SESSION_COOKIE_NAME } from '@/system/auth';
-import { withApiHandler } from '@/system/http/api-handler';
+import { clearSessionCookie, revokeSessionToken, SESSION_COOKIE_NAME } from '@/server/http/auth';
+import { withApiHandler } from '@/server/http/api-handler';
 
 export async function POST(req: NextRequest) {
   return withApiHandler(req, async () => {

@@ -4,7 +4,7 @@ import {
   compactAndGuardToolOutput,
   determineCsvFilename,
   extractTabularRows,
-} from '../../llm/mcp/compactor';
+} from '../../agent/context/output-compactor';
 
 describe('MCP tool output compactor (domain-agnostic)', () => {
   it('extracts tabular rows from root arrays, generic wrappers, and arbitrary domain keys', () => {

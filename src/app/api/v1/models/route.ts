@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getDefaultModelId } from '@/llm/client';
-import { resolveRequestAuth } from '@/system/auth';
-import { ModelRepository, type SaveModelInput } from '@/system/db/catalog-repo';
-import { AppError, withApiHandler } from '@/system/http/api-handler';
-import { parseJsonBody, saveModelSchema } from '@/system/http/validation';
+import { getDefaultModelId } from '@/infra/llm-providers/openai-client';
+import { resolveRequestAuth } from '@/server/http/auth';
+import { ModelRepository, type SaveModelInput } from '@/infra/db/catalog-repo';
+import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { parseJsonBody, saveModelSchema } from '@/server/http/validation';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

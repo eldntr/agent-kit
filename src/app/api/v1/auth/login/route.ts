@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { attachSessionCookie } from '@/system/auth';
-import { UserRepository } from '@/system/db/auth-repo';
-import { withApiHandler } from '@/system/http/api-handler';
-import { loginSchema, parseJsonBody } from '@/system/http/validation';
+import { attachSessionCookie } from '@/server/http/auth';
+import { UserRepository } from '@/infra/db/auth-repo';
+import { withApiHandler } from '@/server/http/api-handler';
+import { loginSchema, parseJsonBody } from '@/server/http/validation';
 
 export async function POST(req: NextRequest) {
   return withApiHandler(req, async () => {

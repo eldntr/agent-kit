@@ -7,7 +7,7 @@ import {
   buildSessionBlobKey,
   LocalFilesystemStorageAdapter,
   signAwsV4Request,
-} from '../../system/storage';
+} from '../../infra/storage';
 
 describe('Pluggable Blob Storage Adapters', () => {
   const tempDirs: string[] = [];

@@ -1,18 +1,16 @@
-import type { ApprovalMode } from '../../../llm/approval';
-import { streamAgentChat } from '../../../llm/orchestrator';
-import type { AgentUsageSummary, ChatStreamPayload } from '../../../llm/types';
-import {
-  resolveAutomationPlugins,
-  runAutomationPostPlugins,
-} from '../../../system/automations/plugins';
+import type { ApprovalMode } from '../../../agent/policy/approval-policy';
+import { streamAgentChat } from '../../../agent/orchestrator';
+import type { AgentUsageSummary, ChatStreamPayload } from '../../../agent/types';
 import {
   AutomationRepository,
   AutomationRunsRepository,
   type AutomationRecord,
   type AutomationTriggerSource,
-} from '../../../system/db/automation-repo';
-import { ChatSessionRepository } from '../../../system/db/chat-repo';
-import { isSafeIdentifier } from '../../../system/http/validation';
+} from '../../../infra/db/automation-repo';
+import { ChatSessionRepository } from '../../../infra/db/chat-repo';
+import { isSafeIdentifier } from '../../../shared';
+import { createDefaultAgentRuntimePorts } from '../../wiring/agent-runtime';
+import { resolveAutomationPlugins, runAutomationPostPlugins } from './plugins';
 
 export interface ExecuteAutomationParams {
   automation: AutomationRecord;
@@ -64,7 +62,7 @@ function resolveAutomationApprovalMode(
 
 /**
  * Executes an automation recipe end-to-end (agent stream -> post plugins -> run history).
- * Lives in the server use-cases layer above both `llm/` and `system/` infrastructure.
+ * Lives in the server use-cases layer above both `agent/` and `infra/` modules.
  */
 export async function executeAutomationRun(
   params: ExecuteAutomationParams
@@ -142,7 +140,8 @@ export async function executeAutomationRun(
       headless: params.triggerSource === 'cron' || params.triggerSource === 'webhook',
     };
 
-    const stream = streamAgentChat(chatPayload, effUserId, params.signal);
+    const ports = createDefaultAgentRuntimePorts();
+    const stream = streamAgentChat(chatPayload, effUserId, params.signal, ports);
 
     let finalAnswer = '';
     const collectedTraces: Array<{

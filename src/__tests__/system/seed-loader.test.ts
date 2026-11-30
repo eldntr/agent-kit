@@ -11,7 +11,7 @@ import {
   loadServiceSeeds,
   resolveEnvTemplates,
   type SeedEnv,
-} from '../../system/db/seed-loader';
+} from '../../infra/db/seed-loader';
 
 describe('seed-loader', () => {
   it('resolves ${VAR} and ${VAR:-fallback} placeholders across nested structures', () => {
