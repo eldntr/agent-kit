@@ -4,6 +4,7 @@ import {
   appendToolActionToBlocks,
   applyToolObservationToBlocks,
   markRunningStepsDoneInBlocks,
+  type ArtifactRef,
   type BackendRawMessage,
   type ChatMessage,
   type ChatSession,
@@ -119,6 +120,7 @@ export function mapBackendMessages(rawMessages: BackendRawMessage[] = []): ChatM
       tools: mappedTools,
       todos: mappedTodos,
       blocks,
+      ...(Array.isArray(m.artifacts) && m.artifacts.length > 0 ? { artifacts: m.artifacts } : {}),
       ...(m.usage ? { usage: m.usage } : {}),
       isStreaming: false,
     };
@@ -277,6 +279,31 @@ export function applyMemoryUpdate(
   memoryList: string[]
 ): ChatSession[] {
   return sessions.map((s) => (s.id === sessionId ? { ...s, memory: memoryList } : s));
+}
+
+export function applyArtifactsUpdate(
+  sessions: ChatSession[],
+  sessionId: string,
+  assistantId: string,
+  incoming: ArtifactRef[]
+): ChatSession[] {
+  if (!Array.isArray(incoming) || incoming.length === 0) return sessions;
+  return updateAssistantMessage(sessions, sessionId, assistantId, (msg) => {
+    const existing = msg.artifacts || [];
+    const seen = new Set(existing.map((a) => `${a.kind}:${a.url}`));
+    const merged = [...existing];
+    for (const ref of incoming) {
+      const key = `${ref.kind}:${ref.url}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(ref);
+      }
+    }
+    return {
+      ...msg,
+      artifacts: merged,
+    };
+  });
 }
 
 export function applyStatusUpdate(

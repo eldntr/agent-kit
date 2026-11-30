@@ -1,8 +1,12 @@
-import { ChatSessionRepository, UserMemoryRepository } from '../../system/db/chat-repo';
-import type { AgentToolDefinition, ToolContext } from './types';
+import { resolveAgentRuntimePorts, type AgentRuntimePorts } from '../ports';
+import type { AgentToolDefinition, ToolContext, ToolExecutionEnvelope } from './types';
 
-export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
+export function buildMemoryTools(
+  ctx: ToolContext,
+  portsOverrides?: Partial<AgentRuntimePorts>
+): AgentToolDefinition[] {
   const { sessionId: sid, userId: uid } = ctx;
+  const { sessions, memories } = resolveAgentRuntimePorts(portsOverrides);
 
   return [
     {
@@ -21,26 +25,29 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         },
         required: ['fact'],
       },
-      execute: async ({ fact }) => {
+      execute: async ({ fact }): Promise<ToolExecutionEnvelope | string> => {
         const clean = String(fact || '').trim();
         if (!clean) {
           return JSON.stringify({ status: 'ignored', reason: 'Empty fact' });
         }
-        if (sid === 'ephemeral') {
-          return JSON.stringify({
+        const updated = sid === 'ephemeral' ? [clean] : await sessions.addMemoryItem(sid, clean);
+        return {
+          __envelope: true,
+          llmText: JSON.stringify({
+            action: 'remembered',
+            fact: clean,
+            memory: updated,
+          }),
+          compactedOutput: {
             type: 'session_memory',
             action: 'remembered',
             fact: clean,
-            memory: [clean],
-          });
-        }
-        const updated = await ChatSessionRepository.addMemoryItem(sid, clean);
-        return JSON.stringify({
-          type: 'session_memory',
-          action: 'remembered',
-          fact: clean,
-          memory: updated,
-        });
+            memory: updated,
+          },
+          statePatch: {
+            sessionMemory: updated,
+          },
+        };
       },
     },
     {
@@ -59,21 +66,26 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         },
         required: ['keyword'],
       },
-      execute: async ({ keyword }) => {
-        if (sid === 'ephemeral') {
-          return JSON.stringify({
+      execute: async ({ keyword }): Promise<ToolExecutionEnvelope> => {
+        const updated =
+          sid === 'ephemeral' ? [] : await sessions.removeMemoryItem(sid, String(keyword || ''));
+        return {
+          __envelope: true,
+          llmText: JSON.stringify({
+            action: 'forgotten',
+            keyword,
+            memory: updated,
+          }),
+          compactedOutput: {
             type: 'session_memory',
             action: 'forgotten',
-            memory: [],
-          });
-        }
-        const updated = await ChatSessionRepository.removeMemoryItem(sid, String(keyword || ''));
-        return JSON.stringify({
-          type: 'session_memory',
-          action: 'forgotten',
-          keyword,
-          memory: updated,
-        });
+            keyword,
+            memory: updated,
+          },
+          statePatch: {
+            sessionMemory: updated,
+          },
+        };
       },
     },
     {
@@ -106,7 +118,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         if (!clean) {
           return JSON.stringify({ error: 'Memory content cannot be empty.' });
         }
-        const record = await UserMemoryRepository.saveMemory({
+        const record = await memories.saveMemory({
           userId: uid,
           content: clean,
           category: typeof category === 'string' ? category : undefined,
@@ -135,7 +147,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         required: ['query'],
       },
       execute: async ({ query }) => {
-        const hits = await UserMemoryRepository.searchMemories(uid, String(query || ''), 10);
+        const hits = await memories.searchMemories(uid, String(query || ''), 10);
         return JSON.stringify({
           query: String(query || ''),
           count: hits.length,
@@ -159,7 +171,7 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
         required: ['id_or_keyword'],
       },
       execute: async ({ id_or_keyword }) => {
-        const deleted = await UserMemoryRepository.deleteMemory(String(id_or_keyword || ''), uid);
+        const deleted = await memories.deleteMemory(String(id_or_keyword || ''), uid);
         return JSON.stringify({
           deleted_count: deleted,
         });

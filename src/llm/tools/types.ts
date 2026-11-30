@@ -1,5 +1,29 @@
+import type { ArtifactRef } from '../../shared';
 import type { ApprovalMode } from '../approval';
+import type { AgentRuntimePorts } from '../ports';
 import type { AgentUsageSummary } from '../types';
+
+export interface ToolStatePatch {
+  todos?: any[];
+  sessionMemory?: string[];
+}
+
+export interface ToolExecutionEnvelope {
+  __envelope: true;
+  llmText: string;
+  compactedOutput?: unknown;
+  artifacts?: ArtifactRef[];
+  statePatch?: ToolStatePatch;
+}
+
+export function isToolExecutionEnvelope(value: unknown): value is ToolExecutionEnvelope {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as ToolExecutionEnvelope).__envelope === true &&
+    typeof (value as ToolExecutionEnvelope).llmText === 'string'
+  );
+}
 
 export interface AgentToolDefinition {
   name: string;
@@ -15,6 +39,7 @@ export interface BuildSessionToolsOptions {
   signal?: AbortSignal;
   model?: string;
   approvalMode?: ApprovalMode;
+  ports?: Partial<AgentRuntimePorts>;
   runSubagent?: (params: {
     task: string;
     context?: string;

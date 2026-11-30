@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { chatApi } from '../../../api';
 import type {
+  ArtifactRef,
   ChatAttachment,
   ChatStreamEvent,
   MessageUsage,
@@ -28,6 +29,7 @@ export interface StreamChatParams {
   onObservation?: (output: unknown, id?: string) => void;
   onTodo?: (todos: TodoItem[]) => void;
   onMemory?: (memory: string[]) => void;
+  onArtifact?: (artifacts: ArtifactRef[]) => void;
   onStatus?: (message: string) => void;
   onApprovalRequired?: (approval: PendingToolApproval) => void;
   onApprovalResolved?: (approvalId: string, approved: boolean, note?: string) => void;
@@ -73,6 +75,7 @@ export function useChatStream() {
       onObservation,
       onTodo,
       onMemory,
+      onArtifact,
       onStatus,
       onApprovalRequired,
       onApprovalResolved,
@@ -147,6 +150,8 @@ export function useChatStream() {
               onTodo(event.todos);
             } else if (event.step === 'memory' && event.memory && onMemory) {
               onMemory(event.memory);
+            } else if (event.step === 'artifact' && Array.isArray(event.artifacts) && onArtifact) {
+              onArtifact(event.artifacts);
             } else if (event.step === 'status' && onStatus) {
               onStatus(event.message || event.content || '');
             } else if (

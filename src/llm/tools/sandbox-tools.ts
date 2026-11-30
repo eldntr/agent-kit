@@ -1,13 +1,52 @@
-import { SessionFilesRepository } from '../../system/db/chat-repo';
+import type { ArtifactRef } from '../../shared';
 import { sanitizeFilename } from '../../system/http/validation';
 import { runLinuxSandbox, runPythonSandbox, syncFileToSandbox } from '../../system/sandbox/runner';
-import type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext } from './types';
+import { resolveAgentRuntimePorts } from '../ports';
+import type {
+  AgentToolDefinition,
+  BuildSessionToolsOptions,
+  ToolContext,
+  ToolExecutionEnvelope,
+} from './types';
+
+function extractSandboxArtifactsFromOutput(text: string): ArtifactRef[] {
+  const artifacts: ArtifactRef[] = [];
+  const seenUrls = new Set<string>();
+
+  const chartRegex =
+    /(?:\/api\/v1\/sessions\/[a-zA-Z0-9_%-]+\/files\/([a-zA-Z0-9_\-.]+\.png)(?:\?[^\s)"'`\]]+)?|\/charts\/(?:[a-zA-Z0-9_-]+\/)?([a-zA-Z0-9_\-.]+\.png))/gi;
+  for (const match of text.matchAll(chartRegex)) {
+    const url = match[0];
+    const name = match[1] || match[2] || 'chart.png';
+    if (!seenUrls.has(url)) {
+      seenUrls.add(url);
+      artifacts.push({ kind: 'chart', name, url, mimeType: 'image/png' });
+    }
+  }
+
+  const savedRegex = /\[FILE_SAVED:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\]/gi;
+  for (const match of text.matchAll(savedRegex)) {
+    const name = match[1].trim();
+    const url = match[2].trim();
+    if (!seenUrls.has(url)) {
+      seenUrls.add(url);
+      artifacts.push({
+        kind: name.toLowerCase().endsWith('.png') ? 'chart' : 'file',
+        name,
+        url,
+      });
+    }
+  }
+
+  return artifacts;
+}
 
 export function buildSandboxTools(
   ctx: ToolContext,
   options?: BuildSessionToolsOptions
 ): AgentToolDefinition[] {
   const { sessionId: sid, userId: uid } = ctx;
+  const { files } = resolveAgentRuntimePorts(options?.ports);
 
   return [
     {
@@ -32,7 +71,7 @@ export function buildSandboxTools(
         },
         required: ['command'],
       },
-      execute: async ({ command, code, runtime }) => {
+      execute: async ({ command, code, runtime }): Promise<ToolExecutionEnvelope | string> => {
         const targetCode = String(command || code || '');
         const targetRuntime =
           String(runtime || '')
@@ -40,7 +79,13 @@ export function buildSandboxTools(
             .toLowerCase() === 'python'
             ? 'python'
             : 'bash';
-        return runLinuxSandbox(sid, targetCode, uid, targetRuntime, options?.signal);
+        const output = await runLinuxSandbox(sid, targetCode, uid, targetRuntime, options?.signal);
+        const artifacts =
+          typeof output === 'string' ? extractSandboxArtifactsFromOutput(output) : [];
+        if (artifacts.length > 0 && typeof output === 'string') {
+          return { __envelope: true, llmText: output, artifacts };
+        }
+        return output;
       },
     },
     {
@@ -59,8 +104,14 @@ export function buildSandboxTools(
         },
         required: ['code'],
       },
-      execute: async ({ code }) => {
-        return runPythonSandbox(sid, String(code || ''), uid, options?.signal);
+      execute: async ({ code }): Promise<ToolExecutionEnvelope | string> => {
+        const output = await runPythonSandbox(sid, String(code || ''), uid, options?.signal);
+        const artifacts =
+          typeof output === 'string' ? extractSandboxArtifactsFromOutput(output) : [];
+        if (artifacts.length > 0 && typeof output === 'string') {
+          return { __envelope: true, llmText: output, artifacts };
+        }
+        return output;
       },
     },
     {
@@ -88,7 +139,7 @@ export function buildSandboxTools(
         },
         required: ['filename', 'content'],
       },
-      execute: async ({ filename, content, summary }) => {
+      execute: async ({ filename, content, summary }): Promise<ToolExecutionEnvelope | string> => {
         const cleanName = sanitizeFilename(String(filename || 'file.txt'));
         if (!cleanName) {
           return JSON.stringify({ error: 'Invalid filename: path segments or dotfiles rejected.' });
@@ -103,7 +154,7 @@ export function buildSandboxTools(
                 ? 'txt'
                 : 'other';
         const textContent = String(content || '');
-        await SessionFilesRepository.saveFile({
+        await files.saveFile({
           sessionId: sid,
           userId: uid,
           filename: cleanName,
@@ -117,7 +168,17 @@ export function buildSandboxTools(
         )}/files/${encodeURIComponent(cleanName)}`;
         const downloadUrl =
           uid !== 'default' ? `${basePath}?user_id=${encodeURIComponent(uid)}` : basePath;
-        return `[FILE_SAVED: ${cleanName} | ${downloadUrl}]\nFile "${cleanName}" (${textContent.length} characters) successfully saved to session storage & sandbox workspace. Download URL: ${downloadUrl}`;
+        return {
+          __envelope: true,
+          llmText: `[FILE_SAVED: ${cleanName} | ${downloadUrl}]\nFile "${cleanName}" (${textContent.length} characters) successfully saved to session storage & sandbox workspace. Download URL: ${downloadUrl}`,
+          artifacts: [
+            {
+              kind: 'file',
+              name: cleanName,
+              url: downloadUrl,
+            },
+          ],
+        };
       },
     },
   ];

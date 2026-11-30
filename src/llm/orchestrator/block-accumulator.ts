@@ -4,6 +4,7 @@ import {
   appendToolActionToBlocks,
   applyToolObservationToBlocks,
   markRunningStepsDoneInBlocks,
+  type ArtifactRef,
   type MessageBlock,
 } from '../../shared';
 import type { AgentBlock, ToolTrace } from '../types';
@@ -14,6 +15,19 @@ export class BlockAccumulator {
   public readonly collectedAnswer: string[] = [];
   public collectedBlocks: AgentBlock[] = [];
   public collectedTodos: any[] = [];
+  public collectedArtifacts: ArtifactRef[] = [];
+
+  public addArtifacts(refs?: ArtifactRef[]): void {
+    if (!Array.isArray(refs) || refs.length === 0) return;
+    const seen = new Set(this.collectedArtifacts.map((a) => `${a.kind}:${a.url}`));
+    for (const ref of refs) {
+      const key = `${ref.kind}:${ref.url}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        this.collectedArtifacts.push(ref);
+      }
+    }
+  }
 
   public appendThought(thoughtChunk: string): void {
     const { blocks, cleaned } = appendThoughtToBlocks(

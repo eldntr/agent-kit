@@ -1,3 +1,4 @@
+import type { ArtifactRef } from '../shared';
 import type { ApprovalMode } from './approval';
 
 export const DEFAULT_TITLES = new Set(['New chat', 'New Chat', 'Percakapan baru', '']);
@@ -45,6 +46,7 @@ export type AgentStepType =
   | 'answer'
   | 'todo'
   | 'memory'
+  | 'artifact'
   | 'session_meta'
   | 'status'
   | 'approval_required'
@@ -67,6 +69,7 @@ export interface AgentEvent {
   delta?: string;
   todos?: any[];
   memory?: string[];
+  artifacts?: ArtifactRef[];
   session_id?: string;
   title?: string;
   usage?: AgentUsageSummary;

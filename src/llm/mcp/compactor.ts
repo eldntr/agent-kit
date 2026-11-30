@@ -1,7 +1,10 @@
+import type { ArtifactRef } from '../../shared';
 import { appConfig } from '../../system/config/env';
 import { SessionFilesRepository } from '../../system/db/chat-repo';
 import { sanitizeFilename } from '../../system/http/validation';
 import { syncFileToSandbox } from '../../system/sandbox/runner';
+import type { SessionFileStorePort } from '../ports';
+import { isToolExecutionEnvelope } from '../tools/types';
 
 const GENERIC_WRAPPER_KEYS = [
   'records',
@@ -208,8 +211,28 @@ export function compactAndGuardToolOutput(
   rawOutput: any,
   sessionId?: string,
   toolArgs?: any,
-  userId = 'default'
-): { compactedOutput: any; llmString: string } {
+  userId = 'default',
+  fileStore: SessionFileStorePort = SessionFilesRepository
+): { compactedOutput: any; llmString: string; artifacts: ArtifactRef[] } {
+  const artifacts: ArtifactRef[] = [];
+
+  if (isToolExecutionEnvelope(rawOutput)) {
+    const envelopeArtifacts = Array.isArray(rawOutput.artifacts) ? rawOutput.artifacts : [];
+    const compacted = rawOutput.compactedOutput ?? rawOutput.llmText;
+    let llmString = rawOutput.llmText;
+    if (llmString.length > appConfig.compactor.maxToolOutputChars) {
+      llmString = `${llmString.slice(
+        0,
+        appConfig.compactor.maxToolOutputChars
+      )}...\n[TRUNCATED: Output exceeded ${appConfig.compactor.maxToolOutputChars} chars limit (${llmString.length.toLocaleString()} chars total).]`;
+    }
+    return {
+      compactedOutput: compacted,
+      llmString,
+      artifacts: envelopeArtifacts,
+    };
+  }
+
   let savedFileNotice = '';
   const effUser = (userId || 'default').trim() || 'default';
 
@@ -235,17 +258,25 @@ export function compactAndGuardToolOutput(
           const csvFilename = determineCsvFilename(toolName, toolArgs, parsed, tabular.label);
 
           // Persist to MongoDB session_files and remote sandbox workspace asynchronously
-          SessionFilesRepository.saveFile({
-            sessionId,
-            userId: effUser,
-            filename: csvFilename,
-            content: csvContent,
-            fileType: 'csv',
-            summary: `Dataset ${csvFilename} auto-exported from ${toolName} (${tabular.rows.length} rows)`,
-          }).catch(() => {});
+          fileStore
+            .saveFile({
+              sessionId,
+              userId: effUser,
+              filename: csvFilename,
+              content: csvContent,
+              fileType: 'csv',
+              summary: `Dataset ${csvFilename} auto-exported from ${toolName} (${tabular.rows.length} rows)`,
+            })
+            .catch(() => {});
           syncFileToSandbox(sessionId, csvFilename, csvContent, effUser, 'data').catch(() => {});
 
           const downloadUrl = buildSessionFileUrl(sessionId, csvFilename, effUser);
+          artifacts.push({
+            kind: 'file',
+            name: csvFilename,
+            url: downloadUrl,
+            mimeType: 'text/csv',
+          });
           savedFileNotice += `\n\n[DATASET EXPORTED TO CSV: "${csvFilename}" (${tabular.rows.length} rows)]\n[FILE_SAVED: ${csvFilename} | ${downloadUrl}]\n(Persisted to session storage & MongoDB. Available in sandbox at data/${csvFilename})`;
         }
       }
@@ -261,17 +292,25 @@ export function compactAndGuardToolOutput(
       const safeTool = sanitizeSlugToken(toolName, 80) || 'tool_output';
       const filename = sanitizeFilename(`${safeTool}.json`) || 'tool_output.json';
 
-      SessionFilesRepository.saveFile({
-        sessionId,
-        userId: effUser,
-        filename,
-        content: rawStr,
-        fileType: 'json',
-        summary: `Raw output snapshot from tool ${toolName} (${rawStr.length.toLocaleString()} characters)`,
-      }).catch(() => {});
+      fileStore
+        .saveFile({
+          sessionId,
+          userId: effUser,
+          filename,
+          content: rawStr,
+          fileType: 'json',
+          summary: `Raw output snapshot from tool ${toolName} (${rawStr.length.toLocaleString()} characters)`,
+        })
+        .catch(() => {});
       syncFileToSandbox(sessionId, filename, rawStr, effUser, 'data').catch(() => {});
 
       const downloadUrl = buildSessionFileUrl(sessionId, filename, effUser);
+      artifacts.push({
+        kind: 'file',
+        name: filename,
+        url: downloadUrl,
+        mimeType: 'application/json',
+      });
       savedFileNotice += `\n\n[OFFLOAD NOTICE: Full raw output (${rawStr.length.toLocaleString()} chars) was saved to MongoDB & sandbox data/${filename}. Inspect via sandbox \`data/${filename}\` or download via \`${downloadUrl}\`.]\n[FILE_SAVED: ${filename} | ${downloadUrl}]`;
     }
   } catch {
@@ -293,5 +332,6 @@ export function compactAndGuardToolOutput(
   return {
     compactedOutput: compacted,
     llmString: `${serialized}${savedFileNotice}`,
+    artifacts,
   };
 }

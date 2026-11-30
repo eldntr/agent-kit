@@ -1,6 +1,5 @@
 import type OpenAI from 'openai';
-import { PromptsRepository, SkillsRepository } from '../../system/db/catalog-repo';
-import { UserMemoryRepository } from '../../system/db/chat-repo';
+import { resolveAgentRuntimePorts, type AgentRuntimePorts } from '../ports';
 
 export async function buildSystemPromptSection(params: {
   systemPrompt?: string;
@@ -11,17 +10,17 @@ export async function buildSystemPromptSection(params: {
   extraContext?: string;
   latestUserText: string;
   activeSkills?: string[];
+  ports?: Partial<AgentRuntimePorts>;
 }): Promise<{
   basePrompt: string;
   contextBlocks: string[];
   hasMatchedSkills: boolean;
 }> {
+  const { prompts, memories, skills } = resolveAgentRuntimePorts(params.ports);
   const [resolvedPrompt, longTermMemories, matchedSkills] = await Promise.all([
-    params.systemPrompt
-      ? Promise.resolve(params.systemPrompt)
-      : PromptsRepository.getPrompt('system_prompt'),
-    UserMemoryRepository.listMemories(params.userId, 10).catch(() => []),
-    SkillsRepository.matchSkillsForQuery(params.latestUserText, params.userId, params.activeSkills),
+    params.systemPrompt ? Promise.resolve(params.systemPrompt) : prompts.getPrompt('system_prompt'),
+    memories.listMemories(params.userId, 10).catch(() => []),
+    skills.matchSkillsForQuery(params.latestUserText, params.userId, params.activeSkills),
   ]);
 
   let basePrompt = resolvedPrompt;

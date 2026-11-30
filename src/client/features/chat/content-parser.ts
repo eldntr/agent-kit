@@ -85,6 +85,15 @@ export function parseContentSegments(text: string): ContentSegment[] {
 export function extractChartsFromMessage(message: ChatMessage | null | undefined): string[] {
   if (!message) return [];
   const chartUrls = new Set<string>();
+
+  if (Array.isArray(message.artifacts)) {
+    for (const ref of message.artifacts) {
+      if (ref.kind === 'chart' && ref.url) {
+        chartUrls.add(ref.url);
+      }
+    }
+  }
+
   const regex =
     /(?:\/api\/v1\/sessions\/[a-zA-Z0-9_%-]+\/files\/[a-zA-Z0-9_\-.]+\.png(?:\?[^\s)"'`\]]+)?|\/charts\/(?:[a-zA-Z0-9_-]+\/)?[a-zA-Z0-9_\-.]+\.png)/gi;
 
@@ -125,6 +134,14 @@ export function extractFilesFromMessage(message: ChatMessage | null | undefined)
 
   const resolveType = (name: string): AttachedFile['type'] =>
     name.endsWith('.csv') ? 'csv' : name.endsWith('.json') ? 'json' : 'text';
+
+  if (Array.isArray(message.artifacts)) {
+    for (const ref of message.artifacts) {
+      if (ref.kind === 'file' && ref.name && ref.url && !ref.name.toLowerCase().endsWith('.png')) {
+        files.set(ref.name, { name: ref.name, url: ref.url, type: resolveType(ref.name) });
+      }
+    }
+  }
 
   const scan = (text: unknown) => {
     if (typeof text !== 'string') return;

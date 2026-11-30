@@ -1,8 +1,12 @@
-import { ChatSessionRepository } from '../../system/db/chat-repo';
-import type { AgentToolDefinition, ToolContext } from './types';
+import { resolveAgentRuntimePorts, type AgentRuntimePorts } from '../ports';
+import type { AgentToolDefinition, ToolContext, ToolExecutionEnvelope } from './types';
 
-export function buildTodoTools(ctx: ToolContext): AgentToolDefinition[] {
+export function buildTodoTools(
+  ctx: ToolContext,
+  portsOverrides?: Partial<AgentRuntimePorts>
+): AgentToolDefinition[] {
   const { sessionId: sid } = ctx;
+  const { sessions } = resolveAgentRuntimePorts(portsOverrides);
 
   return [
     {
@@ -73,7 +77,7 @@ export function buildTodoTools(ctx: ToolContext): AgentToolDefinition[] {
 
         let existing: any[] = [];
         if (sid !== 'ephemeral') {
-          const session = await ChatSessionRepository.getSession(sid);
+          const session = await sessions.getSession(sid);
           if (session && Array.isArray(session.todos)) {
             existing = [...session.todos];
           }
@@ -130,14 +134,26 @@ export function buildTodoTools(ctx: ToolContext): AgentToolDefinition[] {
         }
 
         if (sid !== 'ephemeral') {
-          await ChatSessionRepository.updateTodos(sid, existing);
+          await sessions.updateTodos(sid, existing);
         }
 
-        return JSON.stringify({
-          type: 'todo_list',
-          action: act,
-          todos: existing,
-        });
+        const envelope: ToolExecutionEnvelope = {
+          __envelope: true,
+          llmText: JSON.stringify({
+            action: act,
+            count: existing.length,
+            todos: existing,
+          }),
+          compactedOutput: {
+            type: 'todo_list',
+            action: act,
+            todos: existing,
+          },
+          statePatch: {
+            todos: existing,
+          },
+        };
+        return envelope;
       },
     },
   ];

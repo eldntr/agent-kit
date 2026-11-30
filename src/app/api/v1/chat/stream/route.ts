@@ -1,4 +1,4 @@
-import { type NextRequest } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { streamAgentChat } from '@/llm/orchestrator';
 import type { ChatStreamPayload } from '@/llm/types';
 import { resolveRequestAuth } from '@/system/auth';

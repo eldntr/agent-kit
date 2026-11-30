@@ -6,6 +6,7 @@ import {
   applyAnswerDelta,
   applyApprovalRequired,
   applyApprovalResolved,
+  applyArtifactsUpdate,
   applyMemoryUpdate,
   applySessionMeta,
   applyStatusUpdate,
@@ -137,6 +138,10 @@ export function useChatTurn({
           transformSessions((prev) => applyTodoUpdate(prev, currentId, assistantId, todosList)),
         onMemory: (memoryList) =>
           transformSessions((prev) => applyMemoryUpdate(prev, currentId, memoryList)),
+        onArtifact: (artifactsList) =>
+          transformSessions((prev) =>
+            applyArtifactsUpdate(prev, currentId, assistantId, artifactsList)
+          ),
         onStatus: (statusText) =>
           transformSessions((prev) => applyStatusUpdate(prev, currentId, assistantId, statusText)),
         onApprovalRequired: (approval) =>

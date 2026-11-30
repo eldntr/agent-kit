@@ -1,6 +1,6 @@
 import { appConfig } from '../../system/config/env';
-import { ChatSessionRepository } from '../../system/db/chat-repo';
 import { logger } from '../../system/observability/logger';
+import { resolveAgentRuntimePorts, type AgentRuntimePorts } from '../ports';
 import {
   DEFAULT_TITLES,
   type AgentEvent,
@@ -20,8 +20,10 @@ export async function* loadTurnSessionContext(params: {
   effUserId: string;
   effModelFallback: string;
   accumulator: BlockAccumulator;
+  ports?: Partial<AgentRuntimePorts>;
 }): AsyncGenerator<AgentEvent, TurnSessionContext, unknown> {
   const { payload, effUserId, effModelFallback, accumulator } = params;
+  const { sessions } = resolveAgentRuntimePorts(params.ports);
   const sessionId = payload.session_id;
 
   const incoming = Array.isArray(payload.messages) ? payload.messages : [];
@@ -32,7 +34,7 @@ export async function* loadTurnSessionContext(params: {
   let sessionExistsInDb = false;
 
   if (sessionId) {
-    const sessionRec = await ChatSessionRepository.getSession(sessionId);
+    const sessionRec = await sessions.getSession(sessionId);
     if (sessionRec) {
       const ownerId = String(sessionRec.user_id || 'default').trim() || 'default';
       if (ownerId !== effUserId) {
@@ -52,7 +54,7 @@ export async function* loadTurnSessionContext(params: {
   }
 
   if (sessionId && incoming.length <= 1) {
-    const stored = await ChatSessionRepository.getMessages(sessionId);
+    const stored = await sessions.getMessages(sessionId);
     if (stored.length > 0) {
       const prior = stored
         .filter((m) => m.content)
@@ -68,14 +70,14 @@ export async function* loadTurnSessionContext(params: {
   if (sessionId && incoming.length > 0 && incoming[incoming.length - 1].role === 'user') {
     try {
       const userText = incoming[incoming.length - 1].content;
-      const session = await ChatSessionRepository.ensureSession(
+      const session = await sessions.ensureSession(
         sessionId,
         'New chat',
         effUserId,
         shouldPersistSessionModel ? { model: effModel } : undefined
       );
       persistedTurn = true;
-      await ChatSessionRepository.addMessage({
+      await sessions.addMessage({
         session_id: sessionId,
         user_id: effUserId,
         role: 'user',
@@ -85,7 +87,7 @@ export async function* loadTurnSessionContext(params: {
       if (DEFAULT_TITLES.has(session.title)) {
         const cleanTitle = userText.trim().replace(/\n/g, ' ').slice(0, 40);
         if (cleanTitle) {
-          await ChatSessionRepository.updateSessionTitle(sessionId, cleanTitle);
+          await sessions.updateSessionTitle(sessionId, cleanTitle);
           yield {
             step: 'session_meta',
             session_id: sessionId,
@@ -99,9 +101,11 @@ export async function* loadTurnSessionContext(params: {
   }
 
   if (!persistedTurn && sessionId && sessionExistsInDb && shouldPersistSessionModel) {
-    await ChatSessionRepository.updateSession(sessionId, {
-      model: effModel,
-    }).catch((err) => logger.warn('Failed to persist session model', { sessionId, err }));
+    await sessions
+      .updateSession(sessionId, {
+        model: effModel,
+      })
+      .catch((err) => logger.warn('Failed to persist session model', { sessionId, err }));
   }
 
   return {
@@ -117,6 +121,7 @@ export async function persistAssistantTurn(params: {
   effUserId: string;
   accumulator: BlockAccumulator;
   finalUsage?: AgentUsageSummary;
+  ports?: Partial<AgentRuntimePorts>;
 }): Promise<void> {
   const { sessionId, depth, effUserId, accumulator, finalUsage } = params;
   if (
@@ -129,10 +134,11 @@ export async function persistAssistantTurn(params: {
     return;
   }
 
+  const { sessions } = resolveAgentRuntimePorts(params.ports);
   try {
     accumulator.markRunningStepsDone();
     const fullAnswer = accumulator.getFullAnswer();
-    await ChatSessionRepository.addMessage({
+    await sessions.addMessage({
       session_id: sessionId,
       user_id: effUserId,
       role: 'assistant',
@@ -141,6 +147,9 @@ export async function persistAssistantTurn(params: {
       tool_traces: accumulator.collectedTraces,
       todos: accumulator.collectedTodos,
       blocks: accumulator.collectedBlocks,
+      ...(accumulator.collectedArtifacts.length > 0
+        ? { artifacts: accumulator.collectedArtifacts }
+        : {}),
       usage: finalUsage,
     });
   } catch (err) {

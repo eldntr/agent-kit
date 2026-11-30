@@ -12,16 +12,27 @@ import { buildSandboxTools } from './sandbox-tools';
 import { buildSkillTools } from './skill-tools';
 import { buildSubagentTools } from './subagent-tools';
 import { buildTodoTools } from './todo-tools';
-import type {
-  AgentToolDefinition,
-  BuildSessionToolsOptions,
-  ToolContext,
-  ToolProviderFn,
+import {
+  isToolExecutionEnvelope,
+  type AgentToolDefinition,
+  type BuildSessionToolsOptions,
+  type ToolContext,
+  type ToolExecutionEnvelope,
+  type ToolProviderFn,
+  type ToolStatePatch,
 } from './types';
 import { buildSerpFallbackTool, buildWebTools } from './web-tools';
 
 export { getCustomToolProviders, registerToolProvider, unregisterToolProvider };
-export type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext, ToolProviderFn };
+export { isToolExecutionEnvelope };
+export type {
+  AgentToolDefinition,
+  BuildSessionToolsOptions,
+  ToolContext,
+  ToolExecutionEnvelope,
+  ToolProviderFn,
+  ToolStatePatch,
+};
 
 export function buildSessionAndBuiltinTools(
   sessionId?: string,
@@ -44,8 +55,8 @@ export function buildSessionAndBuiltinTools(
 
   const baseTools: AgentToolDefinition[] = [
     ...buildSkillTools(ctx),
-    ...buildMemoryTools(ctx),
-    ...buildTodoTools(ctx),
+    ...buildMemoryTools(ctx, options?.ports),
+    ...buildTodoTools(ctx, options?.ports),
     ...buildSandboxTools(ctx, options),
     ...buildWebTools(options),
     ...(declarativeNames.has('serp_search') ? [] : [buildSerpFallbackTool(options)]),

@@ -1,9 +1,9 @@
 import type OpenAI from 'openai';
-import { ChatSessionRepository } from '../../system/db/chat-repo';
 import { createPendingApproval, doesToolRequireApproval, type ApprovalMode } from '../approval';
 import { executeMcpToolCall, type MCPToolEntry } from '../mcp/client-manager';
 import { compactAndGuardToolOutput } from '../mcp/compactor';
-import type { AgentToolDefinition } from '../tools';
+import { resolveAgentRuntimePorts, type AgentRuntimePorts } from '../ports';
+import { isToolExecutionEnvelope, type AgentToolDefinition } from '../tools';
 import type { AgentEvent } from '../types';
 import type { BlockAccumulator } from './block-accumulator';
 import { buildStageReminder } from './prompt-builder';
@@ -22,6 +22,7 @@ export interface ToolExecutionParams {
   accumulator: BlockAccumulator;
   llmMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[];
   signal?: AbortSignal;
+  ports?: Partial<AgentRuntimePorts>;
   persistTodos?: (sessionId: string, todos: any[]) => Promise<void>;
 }
 
@@ -63,8 +64,13 @@ export async function* executeToolBatch(
     accumulator,
     llmMessages,
     signal,
-    persistTodos = (sid, todos) => ChatSessionRepository.updateTodos(sid, todos),
+    ports,
+    persistTodos,
   } = params;
+  const resolvedPorts = resolveAgentRuntimePorts(ports);
+  const saveTodos =
+    persistTodos ??
+    ((sid: string, todos: any[]) => resolvedPorts.sessions.updateTodos(sid, todos).then(() => {}));
 
   for (let tIdx = 0; tIdx < toolCalls.length; tIdx++) {
     if (signal?.aborted) break;
@@ -100,7 +106,7 @@ export async function* executeToolBatch(
         accumulator.collectedTodos[pendingIdx].status = 'in_progress';
       }
       if (sessionId) {
-        await persistTodos(sessionId, accumulator.collectedTodos);
+        await saveTodos(sessionId, accumulator.collectedTodos);
       }
       yield { step: 'todo', todos: [...accumulator.collectedTodos] };
     }
@@ -178,23 +184,44 @@ export async function* executeToolBatch(
       }
     }
 
-    const parsedDict = parseJsonObjectOutput(toolOutput);
-    if (parsedDict) {
-      if (parsedDict.type === 'todo_list' && Array.isArray(parsedDict.todos)) {
-        accumulator.collectedTodos = parsedDict.todos;
-        yield { step: 'todo', todos: parsedDict.todos };
-      } else if (parsedDict.type === 'session_memory' && Array.isArray(parsedDict.memory)) {
-        yield { step: 'memory', memory: parsedDict.memory };
+    if (isToolExecutionEnvelope(toolOutput)) {
+      if (Array.isArray(toolOutput.statePatch?.todos)) {
+        accumulator.collectedTodos = toolOutput.statePatch.todos;
+        yield { step: 'todo', todos: toolOutput.statePatch.todos };
+      }
+      if (Array.isArray(toolOutput.statePatch?.sessionMemory)) {
+        yield { step: 'memory', memory: toolOutput.statePatch.sessionMemory };
+      }
+    } else {
+      const parsedDict = parseJsonObjectOutput(toolOutput);
+      if (parsedDict) {
+        if (parsedDict.type === 'todo_list' && Array.isArray(parsedDict.todos)) {
+          accumulator.collectedTodos = parsedDict.todos;
+          yield { step: 'todo', todos: parsedDict.todos };
+        } else if (parsedDict.type === 'session_memory' && Array.isArray(parsedDict.memory)) {
+          yield { step: 'memory', memory: parsedDict.memory };
+        }
       }
     }
 
-    const { compactedOutput, llmString } = compactAndGuardToolOutput(
+    const { compactedOutput, llmString, artifacts } = compactAndGuardToolOutput(
       tc.name,
       toolOutput,
       sessionId,
       parsedArgs,
-      effUserId
+      effUserId,
+      resolvedPorts.files
     );
+
+    if (artifacts.length > 0) {
+      accumulator.addArtifacts(artifacts);
+      yield {
+        step: 'artifact',
+        artifacts,
+        tool: tc.name,
+        id: tc.id,
+      };
+    }
 
     accumulator.updateToolObservation(tc.id, compactedOutput, isLastInBatch);
 
@@ -209,7 +236,7 @@ export async function* executeToolBatch(
           accumulator.collectedTodos[nextPending].status = 'in_progress';
         }
         if (sessionId) {
-          await persistTodos(sessionId, accumulator.collectedTodos);
+          await saveTodos(sessionId, accumulator.collectedTodos);
         }
         yield { step: 'todo', todos: [...accumulator.collectedTodos] };
       }
@@ -223,7 +250,11 @@ export async function* executeToolBatch(
     };
 
     const stageReminder = isLastInBatch
-      ? buildStageReminder(currentDomain, toolOutput, compactedOutput)
+      ? buildStageReminder(
+          currentDomain,
+          isToolExecutionEnvelope(toolOutput) ? toolOutput.llmText : toolOutput,
+          compactedOutput
+        )
       : '';
 
     llmMessages.push({

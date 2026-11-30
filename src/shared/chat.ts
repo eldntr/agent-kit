@@ -73,6 +73,13 @@ export interface MessageUsage {
   fallback_used?: boolean;
 }
 
+export interface ArtifactRef {
+  kind: 'file' | 'chart';
+  name: string;
+  url: string;
+  mimeType?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -81,6 +88,7 @@ export interface ChatMessage {
   tools?: ToolTraceItem[];
   todos?: TodoItem[];
   blocks?: MessageBlock[];
+  artifacts?: ArtifactRef[];
   approvals?: PendingToolApproval[];
   usage?: MessageUsage;
   statusText?: string;
@@ -123,6 +131,7 @@ export interface BackendRawMessage {
   }>;
   todos?: TodoItem[];
   blocks?: MessageBlock[];
+  artifacts?: ArtifactRef[];
   usage?: MessageUsage;
 }
 
@@ -148,6 +157,7 @@ export interface ChatStreamEvent {
     | 'observation'
     | 'todo'
     | 'memory'
+    | 'artifact'
     | 'status'
     | 'approval_required'
     | 'approval_resolved'
@@ -167,6 +177,7 @@ export interface ChatStreamEvent {
   note?: string;
   todos?: TodoItem[];
   memory?: string[];
+  artifacts?: ArtifactRef[];
   usage?: MessageUsage;
   delta?: string;
   error?: string;

@@ -11,7 +11,6 @@
 import type OpenAI from 'openai';
 import { getBuiltInToolsConfig } from '../../system/config/app-manifest';
 import { appConfig } from '../../system/config/env';
-import { ChatSessionRepository } from '../../system/db/chat-repo';
 import type { ApprovalMode } from '../approval';
 import { createOpenAIClient, createStreamWithRetryAndFallback, isAbortError } from '../client';
 import { compactConversationHistory } from '../compactor';
@@ -20,6 +19,7 @@ import {
   loadMcpToolsFromServers,
   type MCPToolEntry,
 } from '../mcp/client-manager';
+import { resolveAgentRuntimePorts, type AgentRuntimePorts } from '../ports';
 import { buildSessionAndBuiltinTools, type AgentToolDefinition } from '../tools';
 import type { AgentEvent, AgentUsageSummary, ChatStreamPayload } from '../types';
 import { prepareTurnAttachments } from './attachments';
@@ -57,12 +57,14 @@ export function isToolAllowed(toolName: string, allowlist?: ReadonlyArray<string
 export async function* streamAgentChat(
   payload: ChatStreamPayload,
   headerUserId = 'default',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  runtimeOptions?: { ports?: Partial<AgentRuntimePorts> }
 ): AsyncGenerator<AgentEvent, void, unknown> {
   const startedAt = Date.now();
   const effUserId = (headerUserId || 'default').trim() || 'default';
   const sessionId = payload.session_id;
   const depth = typeof payload.depth === 'number' ? payload.depth : 0;
+  const ports = resolveAgentRuntimePorts(runtimeOptions?.ports);
 
   const accumulator = new BlockAccumulator();
   const { model: defaultModel, client } = createOpenAIClient();
@@ -73,6 +75,7 @@ export async function* streamAgentChat(
     effUserId,
     effModelFallback: defaultModel,
     accumulator,
+    ports,
   });
   let history = sessionCtx.history;
   const effModel = sessionCtx.sessionModel || defaultModel;
@@ -118,6 +121,7 @@ export async function* streamAgentChat(
     extraContext: payload.extra_context,
     latestUserText,
     activeSkills: payload.active_skills,
+    ports,
   });
 
   // 4. Gather Session Tools (with bounded sub-agent runner) + MCP Tools
@@ -172,6 +176,7 @@ export async function* streamAgentChat(
     signal,
     model: effModel,
     approvalMode,
+    ports,
     runSubagent: subagentRunner,
   }).filter((t) => isToolAllowed(t.name, allowedTools));
   const localToolMap = new Map<string, AgentToolDefinition>();
@@ -317,6 +322,7 @@ export async function* streamAgentChat(
         accumulator,
         llmMessages,
         signal,
+        ports,
       });
     }
 
@@ -326,7 +332,7 @@ export async function* streamAgentChat(
         status: 'completed',
       }));
       if (sessionId) {
-        await ChatSessionRepository.updateTodos(sessionId, accumulator.collectedTodos);
+        await ports.sessions.updateTodos(sessionId, accumulator.collectedTodos);
       }
       yield { step: 'todo', todos: accumulator.collectedTodos };
     }
@@ -355,6 +361,7 @@ export async function* streamAgentChat(
       effUserId,
       accumulator,
       finalUsage,
+      ports,
     });
   }
 }
