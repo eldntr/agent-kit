@@ -1,12 +1,56 @@
 import { appConfig } from '../../system/config/env';
 import { SessionFilesRepository } from '../../system/db/chat-repo';
+import { sanitizeFilename } from '../../system/http/validation';
 import { syncFileToSandbox } from '../../system/sandbox/runner';
+
+const GENERIC_WRAPPER_KEYS = [
+  'records',
+  'items',
+  'rows',
+  'data',
+  'results',
+  'entries',
+  'list',
+  'values',
+] as const;
+
+const GENERIC_QUALIFIER_KEYS = [
+  'dataset',
+  'table',
+  'resource',
+  'entity',
+  'name',
+  'id',
+  'query',
+] as const;
+
+const GENERIC_WRAPPER_KEY_SET = new Set<string>(GENERIC_WRAPPER_KEYS);
 
 function buildSessionFileUrl(sessionId: string, filename: string, userId: string): string {
   const base = `/api/v1/sessions/${encodeURIComponent(
     sessionId
   )}/files/${encodeURIComponent(filename)}`;
   return userId !== 'default' ? `${base}?user_id=${encodeURIComponent(userId)}` : base;
+}
+
+function isTabularRow(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.length > 0;
+  return Object.keys(value).length > 0;
+}
+
+function isTabularArray(value: unknown): value is any[] {
+  return Array.isArray(value) && value.length > 0 && isTabularRow(value[0]);
+}
+
+function sanitizeSlugToken(raw: unknown, maxLen = 40): string {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  return String(raw)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen);
 }
 
 /**
@@ -47,33 +91,32 @@ function compactJsonValue(val: any, depth = 0): any {
 }
 
 /**
- * Helper to detect tabular datasets in tool outputs.
+ * Structurally detects tabular datasets in any tool output without domain-specific key hardcoding.
  */
-function extractTabularRows(data: any): { rows: any[]; label: string } | null {
-  if (!data) return null;
-  if (Array.isArray(data) && data.length > 0) {
+export function extractTabularRows(data: any): { rows: any[]; label: string } | null {
+  if (!data || typeof data !== 'object') return null;
+
+  if (isTabularArray(data)) {
     return { rows: data, label: 'records' };
   }
-  if (typeof data === 'object') {
-    const candidateKeys = [
-      'records',
-      'items',
-      'data',
-      'rows',
-      'results',
-      'klines',
-      'candles',
-      'prices',
-      'trades',
-      'orderbook',
-    ];
-    for (const key of candidateKeys) {
-      if (Array.isArray(data[key]) && data[key].length > 0) {
-        return { rows: data[key], label: key };
-      }
+
+  for (const key of GENERIC_WRAPPER_KEYS) {
+    if (isTabularArray(data[key])) {
+      return { rows: data[key], label: key };
     }
   }
-  return null;
+
+  // Domain-agnostic structural fallback: pick the largest non-empty array of tabular rows
+  let bestKey = '';
+  let bestRows: any[] | null = null;
+  for (const [key, val] of Object.entries(data)) {
+    if (isTabularArray(val) && (!bestRows || val.length > bestRows.length)) {
+      bestKey = key;
+      bestRows = val;
+    }
+  }
+
+  return bestRows ? { rows: bestRows, label: bestKey || 'records' } : null;
 }
 
 /**
@@ -88,6 +131,7 @@ function formatRowsToCsv(rows: any[]): string {
     const headers = defaultHeaders.slice(0, first.length);
     const lines = [headers.join(',')];
     for (const row of rows) {
+      if (!Array.isArray(row)) continue;
       lines.push(
         row
           .map((v: any) =>
@@ -101,7 +145,6 @@ function formatRowsToCsv(rows: any[]): string {
     return lines.join('\n');
   }
 
-  // If array of objects
   if (typeof first === 'object' && first !== null) {
     const keys = Array.from(
       new Set(rows.flatMap((r) => (r && typeof r === 'object' ? Object.keys(r) : [])))
@@ -126,26 +169,34 @@ function formatRowsToCsv(rows: any[]): string {
   return '';
 }
 
-function determineCsvFilename(toolName: string, toolArgs?: any, parsedData?: any): string {
-  const sym = toolArgs?.symbol || parsedData?.symbol || parsedData?.ticker || parsedData?.coin;
-  const tf =
-    toolArgs?.timeframe || toolArgs?.interval || parsedData?.timeframe || parsedData?.interval;
+/**
+ * Derives a safe, domain-agnostic CSV filename from the tool name and generic metadata keys.
+ */
+export function determineCsvFilename(
+  toolName: string,
+  toolArgs?: Record<string, any>,
+  parsedData?: Record<string, any>,
+  datasetLabel?: string
+): string {
+  const safeTool = sanitizeSlugToken(toolName, 64) || 'tool_output';
 
-  if (sym) {
-    const cleanSym = String(sym)
-      .replace(/[^a-zA-Z0-9]/g, '')
-      .toLowerCase();
-    if (tf) {
-      const cleanTf = String(tf)
-        .replace(/[^a-zA-Z0-9]/g, '')
-        .toLowerCase();
-      return `${cleanSym}_${cleanTf}.csv`;
+  let qualifier = '';
+  for (const key of GENERIC_QUALIFIER_KEYS) {
+    const candidate = toolArgs?.[key] ?? parsedData?.[key];
+    const clean = sanitizeSlugToken(candidate, 40);
+    if (clean) {
+      qualifier = clean;
+      break;
     }
-    return `${cleanSym}.csv`;
   }
 
-  const safeTool = toolName.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
-  return `${safeTool}.csv`;
+  if (!qualifier && datasetLabel && !GENERIC_WRAPPER_KEY_SET.has(datasetLabel)) {
+    qualifier = sanitizeSlugToken(datasetLabel, 40);
+  }
+
+  const rawName =
+    qualifier && qualifier !== safeTool ? `${safeTool}_${qualifier}.csv` : `${safeTool}.csv`;
+  return sanitizeFilename(rawName) || 'tool_output.csv';
 }
 
 /**
@@ -174,14 +225,14 @@ export function compactAndGuardToolOutput(
     }
   }
 
-  // 1. Auto-Export tabular datasets (like klines/candles/trades) directly to CSV
+  // 1. Auto-export tabular datasets directly to CSV
   if (sessionId && parsed && typeof parsed === 'object') {
     try {
       const tabular = extractTabularRows(parsed);
       if (tabular && tabular.rows.length > 0) {
         const csvContent = formatRowsToCsv(tabular.rows);
         if (csvContent) {
-          const csvFilename = determineCsvFilename(toolName, toolArgs, parsed);
+          const csvFilename = determineCsvFilename(toolName, toolArgs, parsed, tabular.label);
 
           // Persist to MongoDB session_files and remote sandbox workspace asynchronously
           SessionFilesRepository.saveFile({
@@ -195,7 +246,7 @@ export function compactAndGuardToolOutput(
           syncFileToSandbox(sessionId, csvFilename, csvContent, effUser, 'data').catch(() => {});
 
           const downloadUrl = buildSessionFileUrl(sessionId, csvFilename, effUser);
-          savedFileNotice += `\n\n[DATASET EXPORTED TO CSV: "${csvFilename}" (${tabular.rows.length} rows)]\n[FILE_SAVED: ${csvFilename} | ${downloadUrl}]\n(Persisted to session storage & MongoDB. Available in sandbox at data/${csvFilename} or via load_csv("${csvFilename}"))`;
+          savedFileNotice += `\n\n[DATASET EXPORTED TO CSV: "${csvFilename}" (${tabular.rows.length} rows)]\n[FILE_SAVED: ${csvFilename} | ${downloadUrl}]\n(Persisted to session storage & MongoDB. Available in sandbox at data/${csvFilename})`;
         }
       }
     } catch {
@@ -203,12 +254,12 @@ export function compactAndGuardToolOutput(
     }
   }
 
-  // 2. Save full raw output to MongoDB session_files and remote sandbox workspace if it's large
+  // 2. Save full raw output to MongoDB session_files and remote sandbox workspace if large
   try {
     const rawStr = typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput);
     if (rawStr && rawStr.length > appConfig.compactor.maxToolOutputChars && sessionId) {
-      const safeTool = toolName.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const filename = `${safeTool}.json`;
+      const safeTool = sanitizeSlugToken(toolName, 80) || 'tool_output';
+      const filename = sanitizeFilename(`${safeTool}.json`) || 'tool_output.json';
 
       SessionFilesRepository.saveFile({
         sessionId,
