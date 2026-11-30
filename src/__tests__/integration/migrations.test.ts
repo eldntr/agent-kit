@@ -53,6 +53,27 @@ function createInMemoryMongoDb() {
           state.docs.splice(idx, 1);
           return { deletedCount: 1 };
         },
+        async updateMany(filter: Record<string, any>, update: Record<string, any>) {
+          let modifiedCount = 0;
+          for (const d of state.docs) {
+            const matchesUser = !filter.user_id || d.user_id === filter.user_id;
+            const missingOwner = filter.$or
+              ? d.owner_id === undefined || d.owner_id === null || d.owner_id === ''
+              : true;
+            const hasOwner = filter.owner_id?.$exists ? d.owner_id !== undefined : true;
+            if (matchesUser && missingOwner && hasOwner) {
+              if (update.$set) {
+                Object.assign(d, update.$set);
+                modifiedCount += 1;
+              }
+              if (update.$unset && 'owner_id' in update.$unset) {
+                delete d.owner_id;
+                modifiedCount += 1;
+              }
+            }
+          }
+          return { modifiedCount };
+        },
         find() {
           const rows = [...state.docs];
           return {
@@ -75,18 +96,23 @@ function createInMemoryMongoDb() {
 }
 
 describe('MongoDB versioned migrations runner', () => {
-  it('applies 001 & 002 migrations across collections, stays idempotent, and rolls back cleanly', async () => {
+  it('applies 001, 002 & 003 migrations across collections, stays idempotent, and rolls back cleanly', async () => {
     const { db, collections } = createInMemoryMongoDb();
 
-    // First run applies both 001_initial_indexes and 002_query_indexes
+    // First run applies 001_initial_indexes, 002_query_indexes, and 003_architecture_and_canonical_users
     const firstRun = await runPendingMigrations(db, ALL_MIGRATIONS);
-    assert.deepEqual(firstRun.applied, ['001_initial_indexes', '002_query_indexes']);
+    assert.deepEqual(firstRun.applied, [
+      '001_initial_indexes',
+      '002_query_indexes',
+      '003_architecture_and_canonical_users',
+    ]);
     assert.deepEqual(firstRun.skipped, []);
 
     const appliedList = await listAppliedMigrations(db);
-    assert.equal(appliedList.length, 2);
+    assert.equal(appliedList.length, 3);
     assert.equal(appliedList[0].id, '001_initial_indexes');
     assert.equal(appliedList[1].id, '002_query_indexes');
+    assert.equal(appliedList[2].id, '003_architecture_and_canonical_users');
 
     assert.ok(collections.get(MIGRATIONS_COLLECTION)?.indexes.has('idx_migrations_id'));
     assert.ok(collections.get('users')?.indexes.has('idx_users_username'));
@@ -109,9 +135,20 @@ describe('MongoDB versioned migrations runner', () => {
     // Second run is idempotent
     const secondRun = await runPendingMigrations(db, ALL_MIGRATIONS);
     assert.deepEqual(secondRun.applied, []);
-    assert.deepEqual(secondRun.skipped, ['001_initial_indexes', '002_query_indexes']);
+    assert.deepEqual(secondRun.skipped, [
+      '001_initial_indexes',
+      '002_query_indexes',
+      '003_architecture_and_canonical_users',
+    ]);
 
-    // Rollback 002 then 001
+    // Rollback 003, then 002, then 001
+    const rollback3 = await rollbackLastMigration(db, ALL_MIGRATIONS);
+    assert.equal(rollback3.rolledBack, '003_architecture_and_canonical_users');
+    assert.equal(
+      collections.get('user_memories')?.indexes.has('idx_user_memories_content_text'),
+      false
+    );
+
     const rollback2 = await rollbackLastMigration(db, ALL_MIGRATIONS);
     assert.equal(rollback2.rolledBack, '002_query_indexes');
     assert.equal(collections.get('automations')?.indexes.has('idx_automations_slug'), false);

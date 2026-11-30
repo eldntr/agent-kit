@@ -3,6 +3,7 @@ import { appConfig } from '../config/env';
 import { AutomationRepository } from '../db/automation-repo';
 import { closeDb, getDb } from '../db/connection';
 import { logger } from '../observability/logger';
+import { enqueueAutomationJob, isQueueWorkerMode } from '../queue/job-queue';
 import { closeRedisClients, getRedisClient, redisKey } from '../redis/client';
 import { executeAutomationRun } from './executor';
 
@@ -331,11 +332,34 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
       }
 
       state.lastRunMinuteByAuto.set(auto.id, minuteKey);
-      state.activeRuns.add(auto.id);
       triggered += 1;
 
       const prompt =
         auto.schedule_prompt || auto.description || `Run scheduled automation '${auto.name}'.`;
+      const cronBody = {
+        metadata: { source: 'cron', cron: auto.schedule_cron, minute: minuteKey },
+      };
+
+      if (isQueueWorkerMode()) {
+        await enqueueAutomationJob({
+          type: 'automation.run',
+          automationId: auto.id,
+          userId: auto.user_id || 'default',
+          prompt,
+          triggerSource: 'cron',
+          body: cronBody,
+        }).catch((err: any) => {
+          logger.error('Failed to enqueue scheduled automation job', {
+            slug: auto.slug,
+            automationId: auto.id,
+            err,
+          });
+        });
+        await releaseDistributedLock(activeLockKey, ownerToken);
+        continue;
+      }
+
+      state.activeRuns.add(auto.id);
 
       const controller = new AbortController();
       const timeoutHandle = setTimeout(() => {
@@ -348,9 +372,7 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<number> 
         prompt,
         userId: auto.user_id || 'default',
         triggerSource: 'cron',
-        body: {
-          metadata: { source: 'cron', cron: auto.schedule_cron, minute: minuteKey },
-        },
+        body: cronBody,
         signal: controller.signal,
       })
         .catch((err: any) => {

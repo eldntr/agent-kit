@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
+import {
+  buildSessionBlobKey,
+  getBlobStorageAdapter,
+  type StorageProviderName,
+} from '../../storage';
 import { getDb, utcNowIso } from '../connection';
 import { buildSessionFileFilter, normalizeUserId } from './shared';
 
@@ -12,6 +17,8 @@ export interface SessionFileRecord {
   encoding?: 'utf8' | 'base64';
   size_bytes: number;
   summary?: string;
+  storage_provider?: StorageProviderName;
+  storage_key?: string;
   content: string;
   created_at: string;
   updated_at: string;
@@ -37,7 +44,28 @@ export class SessionFilesRepository {
         ? ext
         : 'other')) as SessionFileRecord['file_type'];
     const encoding: 'utf8' | 'base64' = params.encoding === 'base64' ? 'base64' : 'utf8';
-    const sizeBytes = Buffer.byteLength(params.content, encoding);
+    const rawBuf = Buffer.from(params.content, encoding);
+    const sizeBytes = rawBuf.byteLength;
+
+    const adapter = getBlobStorageAdapter();
+    let storageProvider: StorageProviderName = 'mongo';
+    let storageKey: string | undefined;
+    let storedContent = params.content;
+
+    if (adapter) {
+      storageProvider = adapter.provider;
+      storageKey = buildSessionBlobKey(effUser, params.sessionId, cleanFilename);
+      const mimeType =
+        fileType === 'png'
+          ? 'image/png'
+          : fileType === 'csv'
+            ? 'text/csv; charset=utf-8'
+            : fileType === 'json'
+              ? 'application/json; charset=utf-8'
+              : 'text/plain; charset=utf-8';
+      await adapter.put(storageKey, rawBuf, mimeType);
+      storedContent = '';
+    }
 
     const filter = {
       session_id: params.sessionId,
@@ -54,7 +82,9 @@ export class SessionFilesRepository {
         encoding,
         size_bytes: sizeBytes,
         summary: params.summary || '',
-        content: params.content,
+        storage_provider: storageProvider,
+        ...(storageKey ? { storage_key: storageKey } : { storage_key: '' }),
+        content: storedContent,
         updated_at: now,
       },
       $setOnInsert: {
@@ -67,7 +97,10 @@ export class SessionFilesRepository {
       .collection('session_files')
       .findOneAndUpdate(filter, updateDoc, { upsert: true, returnDocument: 'after' });
     const { _id, ...rest } = saved as Record<string, unknown>;
-    return rest as unknown as SessionFileRecord;
+    return {
+      ...(rest as unknown as SessionFileRecord),
+      content: params.content,
+    };
   }
 
   static async getFile(
@@ -83,7 +116,24 @@ export class SessionFilesRepository {
     });
     if (!doc) return null;
     const { _id, ...rest } = doc as Record<string, unknown>;
-    return rest as unknown as SessionFileRecord;
+    const record = rest as unknown as SessionFileRecord;
+
+    if (
+      record.storage_key &&
+      record.storage_provider &&
+      record.storage_provider !== 'mongo' &&
+      !record.content
+    ) {
+      const adapter = getBlobStorageAdapter(record.storage_provider);
+      if (adapter) {
+        const buf = await adapter.get(record.storage_key);
+        if (buf) {
+          record.content = buf.toString(record.encoding === 'base64' ? 'base64' : 'utf8');
+        }
+      }
+    }
+
+    return record;
   }
 
   static async listFiles(
@@ -108,6 +158,21 @@ export class SessionFilesRepository {
   static async deleteFile(sessionId: string, filename: string, userId?: string): Promise<boolean> {
     const db = await getDb();
     const cleanFilename = path.basename(filename).trim();
+    const existing = await db.collection('session_files').findOne(
+      {
+        ...buildSessionFileFilter(sessionId, userId),
+        filename: cleanFilename,
+      },
+      { projection: { storage_provider: 1, storage_key: 1 } }
+    );
+    if (
+      existing?.storage_key &&
+      existing.storage_provider &&
+      existing.storage_provider !== 'mongo'
+    ) {
+      const adapter = getBlobStorageAdapter(existing.storage_provider as StorageProviderName);
+      await adapter?.delete(String(existing.storage_key)).catch(() => {});
+    }
     const res = await db.collection('session_files').deleteOne({
       ...buildSessionFileFilter(sessionId, userId),
       filename: cleanFilename,
@@ -119,6 +184,16 @@ export class SessionFilesRepository {
     const db = await getDb();
     const filter =
       userId !== undefined ? buildSessionFileFilter(sessionId, userId) : { session_id: sessionId };
+    const docs = await db
+      .collection('session_files')
+      .find(filter, { projection: { storage_provider: 1, storage_key: 1 } })
+      .toArray();
+    for (const doc of docs) {
+      if (doc.storage_key && doc.storage_provider && doc.storage_provider !== 'mongo') {
+        const adapter = getBlobStorageAdapter(doc.storage_provider as StorageProviderName);
+        await adapter?.delete(String(doc.storage_key)).catch(() => {});
+      }
+    }
     const res = await db.collection('session_files').deleteMany(filter);
     return res.deletedCount;
   }

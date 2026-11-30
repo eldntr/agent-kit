@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
 
       const { record, rawKey } = await ApiKeysRepository.createKey({
         userId: auth.userId,
+        ownerId: auth.canonicalUserId,
         name: body.name,
         scopes: body.scopes,
         expiresInDays: body.expires_in_days,

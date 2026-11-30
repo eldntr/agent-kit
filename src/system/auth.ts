@@ -18,11 +18,16 @@ export interface SessionTokenPayload {
 export interface RequestAuthResult {
   authenticated: boolean;
   userId: string;
+  canonicalUserId?: string;
   tokenUserId?: string;
   authMethod: 'cookie' | 'api_key' | 'anonymous';
   scopes?: string[];
   error?: string;
   status?: 401 | 403;
+}
+
+function isCanonicalUserIdEnabled(): boolean {
+  return process.env.AUTH_CANONICAL_USER_ID?.trim().toLowerCase() === 'true';
 }
 
 function toBase64Url(input: string | Buffer): string {
@@ -253,10 +258,15 @@ export async function resolveRequestAuth(
         status: 401,
       };
     }
+    const keyCanonical = keyRecord.owner_id?.trim() || undefined;
+    const effectiveKeyUserId =
+      isCanonicalUserIdEnabled() && keyCanonical ? keyCanonical : keyRecord.user_id;
+
     if (!hasApiKeyScope(keyRecord.scopes, requiredScope)) {
       return {
         authenticated: true,
-        userId: keyRecord.user_id,
+        userId: effectiveKeyUserId,
+        ...(keyCanonical ? { canonicalUserId: keyCanonical } : {}),
         tokenUserId: keyRecord.id,
         authMethod: 'api_key',
         scopes: keyRecord.scopes,
@@ -264,10 +274,11 @@ export async function resolveRequestAuth(
         status: 403,
       };
     }
-    setRequestLogFields({ userId: keyRecord.user_id });
+    setRequestLogFields({ userId: effectiveKeyUserId });
     return {
       authenticated: true,
-      userId: keyRecord.user_id,
+      userId: effectiveKeyUserId,
+      ...(keyCanonical ? { canonicalUserId: keyCanonical } : {}),
       tokenUserId: keyRecord.id,
       authMethod: 'api_key',
       scopes: keyRecord.scopes,
@@ -287,10 +298,15 @@ export async function resolveRequestAuth(
         status: 401,
       };
     }
-    setRequestLogFields({ userId: sessionToken.username });
+    const effectiveCookieUserId =
+      isCanonicalUserIdEnabled() && sessionToken.userId
+        ? sessionToken.userId
+        : sessionToken.username;
+    setRequestLogFields({ userId: effectiveCookieUserId });
     return {
       authenticated: true,
-      userId: sessionToken.username,
+      userId: effectiveCookieUserId,
+      canonicalUserId: sessionToken.userId,
       tokenUserId: sessionToken.userId,
       authMethod: 'cookie',
       scopes: ['*'],
@@ -329,7 +345,8 @@ export async function resolveRequestAuth(
 
   return {
     authenticated: false,
-    userId: 'default',
+    userId: isCanonicalUserIdEnabled() ? 'user_default' : 'default',
+    canonicalUserId: 'user_default',
     authMethod: 'anonymous',
   };
 }

@@ -23,6 +23,7 @@ export interface UserRecord {
 export interface ApiKeyRecord {
   id: string;
   user_id: string;
+  owner_id?: string;
   name: string;
   prefix: string;
   scopes: string[];
@@ -213,6 +214,7 @@ export function generateRawApiKey(): {
 export class ApiKeysRepository {
   static async createKey(params: {
     userId: string;
+    ownerId?: string;
     name: string;
     scopes?: string[];
     expiresInDays?: number;
@@ -226,6 +228,7 @@ export class ApiKeysRepository {
     const now = utcNowIso();
     const { rawKey, prefix, keyHash } = generateRawApiKey();
     const userId = (params.userId || 'default').trim() || 'default';
+    const ownerId = params.ownerId?.trim();
     const expiresAt =
       typeof params.expiresInDays === 'number' && params.expiresInDays > 0
         ? new Date(Date.now() + Math.trunc(params.expiresInDays) * 86_400_000).toISOString()
@@ -234,6 +237,7 @@ export class ApiKeysRepository {
     const doc = {
       id: `key_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`,
       user_id: userId,
+      ...(ownerId ? { owner_id: ownerId } : {}),
       name: cleanName,
       prefix,
       key_hash: keyHash,

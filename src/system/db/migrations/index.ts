@@ -1,5 +1,6 @@
 import { initialIndexesMigration } from './001_initial_indexes';
 import { queryIndexesMigration } from './002_query_indexes';
+import { architectureAndCanonicalUsersMigration } from './003_architecture_and_canonical_users';
 import {
   listAppliedMigrations as listAppliedFromDb,
   rollbackLastMigration as rollbackLastFromDb,
@@ -13,6 +14,7 @@ export { MIGRATION_LOCK_COLLECTION, MIGRATIONS_COLLECTION } from './runner';
 export const ALL_MIGRATIONS: ReadonlyArray<DbMigration> = [
   initialIndexesMigration,
   queryIndexesMigration,
+  architectureAndCanonicalUsersMigration,
 ];
 
 export async function runPendingMigrations(
