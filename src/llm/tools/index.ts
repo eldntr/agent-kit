@@ -1,22 +1,27 @@
 /**
- * Session-Scoped & Built-In Tools for Decision Agent:
- * 1. `activate_skill`: Loads SOP instructions from MongoDB `skills` collection.
- * 2. `remember_in_session` / `forget_in_session` / user memory tools.
- * 3. `manage_todos`: Interactive To-Do list persisted per session.
- * 4. `run_linux_sandbox` & `run_python_sandbox` & `save_session_file`.
- * 5. `serp_search`: Real-time web & news search via SERP engine.
- * 6. `delegate_subagent`: Bounded single-level sub-agent delegation (`depth === 0` only).
+ * Session-Scoped, YAML-Declared, and Pluggable Tools for Agent Kit:
+ * 1. Core built-ins: `activate_skill`, memory tools, `manage_todos`, sandbox tools, `web_fetch`, `delegate_subagent`.
+ * 2. YAML-declarative HTTP tools loaded dynamically from `config/tools.yaml` & `config/tools/*.yaml` (including `serp_search`).
+ * 3. Custom runtime tool providers registered via `registerToolProvider`.
  */
 import { applyToolOverrides, getBuiltInToolsConfig } from '../../system/config/app-manifest';
+import { buildDeclarativeHttpTools } from './http-service-tools';
 import { buildMemoryTools } from './memory-tools';
+import { getCustomToolProviders, registerToolProvider, unregisterToolProvider } from './registry';
 import { buildSandboxTools } from './sandbox-tools';
-import { buildSearchTools } from './search-tools';
 import { buildSkillTools } from './skill-tools';
 import { buildSubagentTools } from './subagent-tools';
 import { buildTodoTools } from './todo-tools';
-import type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext } from './types';
+import type {
+  AgentToolDefinition,
+  BuildSessionToolsOptions,
+  ToolContext,
+  ToolProviderFn,
+} from './types';
+import { buildSerpFallbackTool, buildWebTools } from './web-tools';
 
-export type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext };
+export { getCustomToolProviders, registerToolProvider, unregisterToolProvider };
+export type { AgentToolDefinition, BuildSessionToolsOptions, ToolContext, ToolProviderFn };
 
 export function buildSessionAndBuiltinTools(
   sessionId?: string,
@@ -29,14 +34,31 @@ export function buildSessionAndBuiltinTools(
     depth: options?.depth ?? 0,
   };
 
+  const toolsConfig = getBuiltInToolsConfig();
+  const declarativeHttpTools = buildDeclarativeHttpTools(toolsConfig, options);
+  const declarativeNames = new Set(declarativeHttpTools.map((t) => t.name));
+
+  const customProvidedTools = getCustomToolProviders().flatMap((provider) =>
+    provider(ctx, options)
+  );
+
   const baseTools: AgentToolDefinition[] = [
     ...buildSkillTools(ctx),
     ...buildMemoryTools(ctx),
     ...buildTodoTools(ctx),
     ...buildSandboxTools(ctx, options),
-    ...buildSearchTools(options),
+    ...buildWebTools(options),
+    ...(declarativeNames.has('serp_search') ? [] : [buildSerpFallbackTool(options)]),
     ...buildSubagentTools(ctx, options),
+    ...customProvidedTools,
+    ...declarativeHttpTools,
   ];
 
-  return applyToolOverrides(baseTools, getBuiltInToolsConfig());
+  // Deduplicate by tool name (later declarative/custom definitions win) while applying YAML overrides
+  const uniqueByName = new Map<string, AgentToolDefinition>();
+  for (const tool of baseTools) {
+    uniqueByName.set(tool.name, tool);
+  }
+
+  return applyToolOverrides([...uniqueByName.values()], toolsConfig);
 }

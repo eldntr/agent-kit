@@ -109,7 +109,9 @@ export async function* executeToolBatch(
     const needsApproval = doesToolRequireApproval({
       toolName: tc.name,
       mode: approvalMode,
-      explicitRequiresApproval: builtInToolOverrides[tc.name]?.requires_approval,
+      explicitRequiresApproval:
+        builtInToolOverrides[tc.name]?.requires_approval ??
+        localToolMap.get(tc.name)?.requiresApproval,
     });
 
     if (needsApproval && params.headless) {

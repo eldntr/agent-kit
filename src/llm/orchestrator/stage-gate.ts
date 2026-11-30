@@ -1,6 +1,6 @@
 /**
- * Domain-Agnostic Stage Gate & Domain Classification Logic.
- * Groups tools into logical single-domain batches without hardcoding domain brands.
+ * Metadata-Driven Stage Gate & Domain Classification Logic.
+ * Reads explicit tool `domain` metadata first, falling back to generic prefix/built-in heuristics.
  */
 
 const PLAN_TOOLS = new Set(['manage_todos', 'activate_skill']);
@@ -13,11 +13,14 @@ const MEMORY_TOOLS = new Set([
   'delete_user_memory',
 ]);
 
-export function getToolDomain(toolName: string): string {
+export function getToolDomain(toolName: string, toolDomains?: ReadonlyMap<string, string>): string {
   const lower = (toolName || '').trim().toLowerCase();
+  const explicit = toolDomains?.get(lower) ?? toolDomains?.get(toolName);
+  if (explicit) return explicit;
+
   if (PLAN_TOOLS.has(lower)) return 'plan';
   if (SANDBOX_TOOLS.has(lower)) return 'sandbox';
-  if (lower === 'serp_search') return 'search';
+  if (lower === 'serp_search' || lower === 'web_fetch' || lower === 'web_search') return 'web';
   if (MEMORY_TOOLS.has(lower)) return 'memory';
   if (lower === 'delegate_subagent') return 'delegate';
 
@@ -30,21 +33,22 @@ export function getToolDomain(toolName: string): string {
 
 /**
  * Selects a contiguous batch from a single domain per LLM turn (max 1 for heavy stages,
- * max 2 for read/MCP lookups) so the agent observes outputs before chaining next stages.
+ * max 2 for read/HTTP/MCP lookups) so the agent observes outputs before chaining next stages.
  */
 export function selectSingleStageToolBatch<T extends { name: string }>(
-  rawCalls: T[]
+  rawCalls: T[],
+  toolDomains?: ReadonlyMap<string, string>
 ): { activeBatch: T[]; droppedCount: number } {
   if (rawCalls.length <= 1) {
     return { activeBatch: rawCalls, droppedCount: 0 };
   }
-  const firstDomain = getToolDomain(rawCalls[0].name);
-  const singleShotDomains = new Set(['plan', 'sandbox', 'search', 'delegate']);
+  const firstDomain = getToolDomain(rawCalls[0].name, toolDomains);
+  const singleShotDomains = new Set(['plan', 'sandbox', 'search', 'web', 'delegate']);
   const maxPerStage = singleShotDomains.has(firstDomain) ? 1 : 2;
 
   const activeBatch: T[] = [];
   for (const tc of rawCalls) {
-    if (getToolDomain(tc.name) === firstDomain && activeBatch.length < maxPerStage) {
+    if (getToolDomain(tc.name, toolDomains) === firstDomain && activeBatch.length < maxPerStage) {
       activeBatch.push(tc);
     } else {
       break;

@@ -17,8 +17,11 @@ export {
   type BuiltInToolOverride,
   type BuiltInToolParamOverride,
   type BuiltInToolsConfig,
+  type DeclarativeHttpMethod,
+  type DeclarativeHttpToolSpec,
   getBuiltInToolsConfig,
   loadBuiltInToolsConfig,
+  type ToolParamType,
 } from './manifest/tools-loader';
 
 /**

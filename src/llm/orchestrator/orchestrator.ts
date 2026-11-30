@@ -175,8 +175,12 @@ export async function* streamAgentChat(
     runSubagent: subagentRunner,
   }).filter((t) => isToolAllowed(t.name, allowedTools));
   const localToolMap = new Map<string, AgentToolDefinition>();
+  const toolDomainMap = new Map<string, string>();
   for (const t of localTools) {
     localToolMap.set(t.name, t);
+    if (t.domain) {
+      toolDomainMap.set(t.name.toLowerCase(), t.domain);
+    }
   }
 
   const mcpTools = await getSystemMcpTools();
@@ -284,8 +288,11 @@ export async function* streamAgentChat(
         break;
       }
 
-      const { activeBatch: toolCalls } = selectSingleStageToolBatch(turnResult.rawToolCalls);
-      const currentDomain = getToolDomain(toolCalls[0].name);
+      const { activeBatch: toolCalls } = selectSingleStageToolBatch(
+        turnResult.rawToolCalls,
+        toolDomainMap
+      );
+      const currentDomain = getToolDomain(toolCalls[0].name, toolDomainMap);
 
       llmMessages.push({
         role: 'assistant',

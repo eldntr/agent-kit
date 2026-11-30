@@ -5,6 +5,8 @@ export interface AgentToolDefinition {
   name: string;
   description: string;
   parameters: Record<string, any>;
+  domain?: string;
+  requiresApproval?: boolean;
   execute: (args: Record<string, any>) => Promise<any>;
 }
 
@@ -26,3 +28,8 @@ export interface ToolContext {
   userId: string;
   depth: number;
 }
+
+export type ToolProviderFn = (
+  ctx: ToolContext,
+  options?: BuildSessionToolsOptions
+) => AgentToolDefinition[];

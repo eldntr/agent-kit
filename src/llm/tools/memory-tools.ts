@@ -7,6 +7,8 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
   return [
     {
       name: 'remember_in_session',
+      domain: 'memory',
+      requiresApproval: false,
       description:
         'Saves an important fact, user preference, or key finding into the CURRENT chat session working memory (never leaked to other sessions).',
       parameters: {
@@ -43,6 +45,8 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
     },
     {
       name: 'forget_in_session',
+      domain: 'memory',
+      requiresApproval: false,
       description:
         'Removes a note from the current chat session working memory matching a keyword.',
       parameters: {
@@ -74,6 +78,8 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
     },
     {
       name: 'save_user_memory',
+      domain: 'memory',
+      requiresApproval: false,
       description:
         'Saves a persistent long-term memory or standing preference for the current user across all future sessions.',
       parameters: {
@@ -114,6 +120,8 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
     },
     {
       name: 'search_user_memory',
+      domain: 'memory',
+      requiresApproval: false,
       description:
         'Searches persistent cross-session long-term memories owned by the current account.',
       parameters: {
@@ -137,6 +145,8 @@ export function buildMemoryTools(ctx: ToolContext): AgentToolDefinition[] {
     },
     {
       name: 'delete_user_memory',
+      domain: 'memory',
+      requiresApproval: false,
       description: 'Deletes persistent long-term user memory entries by ID or keyword.',
       parameters: {
         type: 'object',

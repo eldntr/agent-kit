@@ -7,6 +7,8 @@ export function buildTodoTools(ctx: ToolContext): AgentToolDefinition[] {
   return [
     {
       name: 'manage_todos',
+      domain: 'plan',
+      requiresApproval: false,
       description:
         "Creates or updates the interactive To-Do task checklist for the current chat session. Pass `todos` (or `tasks`) as a list of `{id, task, status}` where status is 'pending', 'in_progress', or 'completed'.",
       parameters: {

@@ -11,6 +11,8 @@ export function buildSubagentTools(
   return [
     {
       name: 'delegate_subagent',
+      domain: 'delegate',
+      requiresApproval: false,
       description:
         'Delegates an independent research or verification sub-task to a bounded child agent worker and returns its synthesized answer.',
       parameters: {

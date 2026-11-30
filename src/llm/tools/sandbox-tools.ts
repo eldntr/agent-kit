@@ -12,6 +12,8 @@ export function buildSandboxTools(
   return [
     {
       name: 'run_linux_sandbox',
+      domain: 'sandbox',
+      requiresApproval: true,
       description:
         'Executes Linux bash commands or Python 3 scripts inside an isolated, network-disabled, per-account Linux container with `/workspace` mounted.',
       parameters: {
@@ -43,6 +45,8 @@ export function buildSandboxTools(
     },
     {
       name: 'run_python_sandbox',
+      domain: 'sandbox',
+      requiresApproval: true,
       description:
         'Executes Python 3 code in an isolated, per-account Linux container workspace for quantitative data analysis, statistics, and chart generation (`np`, `pd`, `plt`, `math`, `statistics`).',
       parameters: {
@@ -61,6 +65,8 @@ export function buildSandboxTools(
     },
     {
       name: 'save_session_file',
+      domain: 'sandbox',
+      requiresApproval: false,
       description:
         'Saves a custom text, markdown, CSV, or JSON file to the current session storage (persisted in MongoDB and synced to the isolated sandbox workspace). Rendered with a direct download button in chat.',
       parameters: {

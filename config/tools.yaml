@@ -124,14 +124,47 @@ save_session_file:
 serp_search:
   enabled: true
   requires_approval: false
+  domain: web
   description: >
-    Searches the live web and news via local SearXNG SERP engine for news, macro
-    events, documentation, or general facts.
+    Searches the live web and news via the configured SERP search service for
+    news, documentation, events, or general facts.
   parameters:
     query:
+      type: string
+      required: true
       description: Search query string.
     limit:
+      type: integer
       description: Max results to return (default 5).
+  http:
+    service: serp
+    method: GET
+    path: /api/v1/search
+    query_params:
+      q: "{{query}}"
+      num_results: "{{limit}}"
+    response_path: results
+    limit_param: limit
+    pick_fields:
+      title: title
+      url: url
+      snippet: content|snippet
+
+web_fetch:
+  enabled: true
+  requires_approval: false
+  domain: web
+  description: >
+    Fetches and reads readable text or JSON content from any public http:// or
+    https:// web page or API endpoint (with SSRF protection).
+  parameters:
+    url:
+      type: string
+      required: true
+      description: Public http:// or https:// URL to fetch.
+    max_chars:
+      type: integer
+      description: Maximum characters to return (default 12000, max 40000).
 
 delegate_subagent:
   enabled: true
@@ -149,3 +182,30 @@ delegate_subagent:
       description: Optional OpenRouter model override for the child worker.
     skills:
       description: Optional array of skill names to pre-activate for the child worker.
+
+# ------------------------------------------------------------------------------
+# Declarative YAML Tool Scaling (no TypeScript changes required)
+# Add new REST tools directly below or drop `config/tools/*.yaml` files:
+#
+# github_get_repo:
+#   enabled: true
+#   requires_approval: false
+#   domain: http
+#   description: Fetch repository metadata from GitHub REST API.
+#   parameters:
+#     owner:
+#       type: string
+#       required: true
+#       description: GitHub organization or user.
+#     repo:
+#       type: string
+#       required: true
+#       description: Repository name.
+#   http:
+#     url: https://api.github.com
+#     method: GET
+#     path: /repos/{{owner}}/{{repo}}
+#     headers:
+#       Accept: application/vnd.github+json
+#       Authorization: "${GITHUB_TOKEN:-}"
+# ------------------------------------------------------------------------------

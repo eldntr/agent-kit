@@ -5,6 +5,8 @@ export function buildSkillTools(ctx: ToolContext): AgentToolDefinition[] {
   return [
     {
       name: 'activate_skill',
+      domain: 'plan',
+      requiresApproval: false,
       description:
         "Loads specialized step-by-step SOP instructions for a domain skill from MongoDB (e.g. 'signal_analysis' or any custom skill owned by the user).",
       parameters: {
