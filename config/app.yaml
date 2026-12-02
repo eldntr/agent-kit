@@ -52,3 +52,29 @@ compactor:
   max_array_items: 15
   max_string_len: 1200
   max_tool_output_chars: 4000
+
+approval:
+  always_require_tools: []
+  never_require_tools: []
+  default_for_unknown_tools: false
+  side_effect_verbs:
+    - create
+    - write
+    - update
+    - patch
+    - modify
+    - delete
+    - remove
+    - drop
+    - destroy
+    - execute
+    - run
+    - send
+    - post
+    - put
+    - publish
+    - dispatch
+    - trigger
+    - cancel
+    - close
+    - revoke

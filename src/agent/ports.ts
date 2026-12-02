@@ -1,4 +1,10 @@
-import type { ArtifactRef, BuiltInToolsConfig } from '../shared';
+import {
+  type ApprovalPolicyConfig,
+  type ArtifactRef,
+  type BuiltInToolsConfig,
+  DEFAULT_APPROVAL_POLICY,
+  type ToolAnnotationsHint,
+} from '../shared';
 import type { ApprovalDecision, ApprovalMode } from './policy/approval-policy';
 
 export interface SessionStorePort {
@@ -124,6 +130,7 @@ export interface McpToolDescriptor {
   description: string;
   inputSchema: Record<string, any>;
   serverConfig: Record<string, any>;
+  annotations?: ToolAnnotationsHint;
 }
 
 export interface McpToolsPort {
@@ -181,6 +188,7 @@ export interface AgentRuntimeConfig {
   compactKeepRecent: number;
   defaultTemperature: number;
   defaultApprovalMode: ApprovalMode;
+  approvalPolicy: ApprovalPolicyConfig;
   maxRetries: number;
   retryBaseDelayMs: number;
   fallbackModels: string[];
@@ -195,6 +203,7 @@ export const DEFAULT_AGENT_RUNTIME_CONFIG: AgentRuntimeConfig = {
   compactKeepRecent: 12,
   defaultTemperature: 0.3,
   defaultApprovalMode: 'side_effects',
+  approvalPolicy: DEFAULT_APPROVAL_POLICY,
   maxRetries: 2,
   retryBaseDelayMs: 600,
   fallbackModels: [],

@@ -98,6 +98,13 @@ describe('app-manifest YAML loader', () => {
           '  max_array_items: 25',
           '  max_string_len: 800',
           '  max_tool_output_chars: 6000',
+          'approval:',
+          '  always_require_tools:',
+          '    - "billing_*"',
+          '  never_require_tools:',
+          '    - "catalog_*"',
+          '  side_effect_verbs: []',
+          '  default_for_unknown_tools: true',
         ].join('\n')
       );
 
@@ -122,6 +129,16 @@ describe('app-manifest YAML loader', () => {
       assert.equal(defaults.compactor.maxArrayItems, 25);
       assert.equal(defaults.compactor.maxStringFieldLen, 800);
       assert.equal(defaults.compactor.maxToolOutputChars, 6000);
+      assert.deepEqual(defaults.approval.alwaysRequireTools, ['billing_*']);
+      assert.deepEqual(defaults.approval.neverRequireTools, ['catalog_*']);
+      assert.deepEqual(defaults.approval.sideEffectVerbs, []);
+      assert.equal(defaults.approval.defaultForUnknownTools, true);
+
+      const repoManifest = loadAppManifest(getConfigDir(process.cwd(), {}), {});
+      assert.deepEqual(repoManifest.defaults.approval.alwaysRequireTools, []);
+      assert.equal(repoManifest.defaults.approval.defaultForUnknownTools, false);
+      assert.ok(repoManifest.defaults.approval.sideEffectVerbs.includes('create'));
+      assert.equal(repoManifest.defaults.approval.sideEffectVerbs.includes('trade'), false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

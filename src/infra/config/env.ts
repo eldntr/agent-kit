@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { ApprovalPolicyConfig } from '../../shared';
 import type { AppBrandingConfig } from '../../shared/app-config';
 import { getConfigDir, loadAppManifest, type ManifestApprovalMode } from './app-manifest';
 
@@ -64,6 +65,7 @@ export interface GraderConfig {
     readonly maxStringFieldLen: number;
     readonly maxToolOutputChars: number;
   };
+  readonly approval: ApprovalPolicyConfig;
   readonly redis: {
     readonly url: string;
     readonly keyPrefix: string;
@@ -254,6 +256,7 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
         500
       ),
     },
+    approval: defaults.approval,
     redis: {
       url: readString(env, 'REDIS_URL', ''),
       keyPrefix: readString(env, 'REDIS_KEY_PREFIX', 'agent_kit:'),

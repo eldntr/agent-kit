@@ -192,6 +192,7 @@ export function createDefaultAgentRuntimePorts(): AgentRuntimePorts {
       compactKeepRecent: appConfig.agent.compactKeepRecent,
       defaultTemperature: appConfig.agent.defaultTemperature,
       defaultApprovalMode: appConfig.agent.defaultApprovalMode,
+      approvalPolicy: appConfig.approval,
       maxRetries: appConfig.llm.maxRetries,
       retryBaseDelayMs: appConfig.llm.retryBaseDelayMs,
       fallbackModels: [...appConfig.llm.fallbackModels],

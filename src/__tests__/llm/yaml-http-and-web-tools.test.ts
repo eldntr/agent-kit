@@ -164,6 +164,38 @@ describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool regi
       assert.equal(tools[0].domain, 'docs');
       assert.equal(tools[1].requiresApproval, true);
 
+      // Safe HTTP method (GET) defaults requiresApproval=false; mutating methods (POST/DELETE) default true unless overridden
+      const inferredApprovalTools = buildDeclarativeHttpTools(
+        {
+          http_get_default: {
+            enabled: true,
+            description: 'GET without explicit requires_approval',
+            http: { url: 'https://93.184.216.34', method: 'GET', path: '/items' },
+          },
+          http_post_default: {
+            enabled: true,
+            description: 'POST without explicit requires_approval',
+            http: { url: 'https://93.184.216.34', method: 'POST', path: '/items' },
+          },
+          http_delete_default: {
+            enabled: true,
+            description: 'DELETE without explicit requires_approval',
+            http: { url: 'https://93.184.216.34', method: 'DELETE', path: '/items/1' },
+          },
+          http_post_explicit_safe: {
+            enabled: true,
+            requires_approval: false,
+            description: 'POST explicitly marked safe query RPC',
+            http: { url: 'https://93.184.216.34', method: 'POST', path: '/query' },
+          },
+        },
+        runtimePorts
+      );
+      assert.equal(inferredApprovalTools[0].requiresApproval, false);
+      assert.equal(inferredApprovalTools[1].requiresApproval, true);
+      assert.equal(inferredApprovalTools[2].requiresApproval, true);
+      assert.equal(inferredApprovalTools[3].requiresApproval, false);
+
       // GET execution: path prefix dedup + URL encoding + optional query omit + field picking + limit slice
       const getOut = JSON.parse(await tools[0].execute({ topic: 'rate limits' }));
       assert.equal(capturedCalls[0].url, 'https://93.184.216.34/v1/topics/rate%20limits?max=2');

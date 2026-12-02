@@ -109,13 +109,21 @@ export async function* executeToolBatch(
       yield { step: 'todo', todos: [...accumulator.collectedTodos] };
     }
 
+    const localTool = localToolMap.get(tc.name);
+    const mcpEntry = mcpToolMap.get(tc.name);
+
     let rejectedOutput: string | null = null;
     const needsApproval = doesToolRequireApproval({
       toolName: tc.name,
+      originalToolName: mcpEntry?.originalName,
       mode: approvalMode,
       explicitRequiresApproval:
         builtInToolOverrides[tc.name]?.requires_approval ??
-        localToolMap.get(tc.name)?.requiresApproval,
+        (mcpEntry ? builtInToolOverrides[mcpEntry.originalName]?.requires_approval : undefined) ??
+        localTool?.requiresApproval,
+      annotations: mcpEntry?.annotations,
+      trustReadOnlyAnnotation: Boolean(mcpEntry?.serverConfig?.is_system),
+      policy: ports.config.approvalPolicy,
     });
 
     if (needsApproval && params.headless) {
@@ -166,9 +174,6 @@ export async function* executeToolBatch(
     if (rejectedOutput !== null) {
       toolOutput = rejectedOutput;
     } else {
-      const localTool = localToolMap.get(tc.name);
-      const mcpEntry = mcpToolMap.get(tc.name);
-
       if (localTool) {
         try {
           toolOutput = await localTool.execute(parsedArgs);

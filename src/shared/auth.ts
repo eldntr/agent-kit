@@ -1,3 +1,5 @@
+import type { ApprovalMode } from './approval-policy';
+
 export interface UserProfile {
   id: string;
   username: string;
@@ -7,8 +9,6 @@ export interface UserProfile {
   updated_at?: string;
   last_login_at?: string;
 }
-
-export type ApprovalMode = 'off' | 'side_effects' | 'all';
 
 export interface ApiKeyItem {
   id: string;

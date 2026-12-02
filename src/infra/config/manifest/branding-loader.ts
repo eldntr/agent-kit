@@ -1,5 +1,9 @@
 import fs from 'node:fs';
 import {
+  type ApprovalPolicyConfig,
+  DEFAULT_APPROVAL_POLICY,
+} from '../../../shared/approval-policy';
+import {
   DEFAULT_APP_BRANDING,
   normalizeStoragePrefix,
   type AppBrandingConfig,
@@ -60,6 +64,7 @@ export interface AppRuntimeDefaults {
     readonly maxStringFieldLen: number;
     readonly maxToolOutputChars: number;
   };
+  readonly approval: ApprovalPolicyConfig;
 }
 
 export interface AppManifest {
@@ -104,6 +109,7 @@ export const DEFAULT_APP_RUNTIME_DEFAULTS: AppRuntimeDefaults = {
     maxStringFieldLen: 1200,
     maxToolOutputChars: 4000,
   },
+  approval: DEFAULT_APPROVAL_POLICY,
 };
 
 let cachedBranding: CachedManifest<AppBrandingConfig> | null = null;
@@ -169,6 +175,7 @@ export function loadAppManifest(
   const agentSec = isPlainObject(parsed.agent) ? parsed.agent : {};
   const schedulerSec = isPlainObject(parsed.scheduler) ? parsed.scheduler : {};
   const compactorSec = isPlainObject(parsed.compactor) ? parsed.compactor : {};
+  const approvalSec = isPlainObject(parsed.approval) ? parsed.approval : {};
 
   const rawDefaultRuntime = optionalNonEmptyString(sandboxSec.default_runtime)?.toLowerCase();
   const sandboxDefaultRuntime: 'bash' | 'python' =
@@ -233,6 +240,24 @@ export function loadAppManifest(
         compactorSec.max_tool_output_chars,
         d.compactor.maxToolOutputChars,
         500
+      ),
+    },
+    approval: {
+      alwaysRequireTools: readYamlStringArray(
+        approvalSec.always_require_tools,
+        d.approval.alwaysRequireTools
+      ),
+      neverRequireTools: readYamlStringArray(
+        approvalSec.never_require_tools,
+        d.approval.neverRequireTools
+      ),
+      sideEffectVerbs: readYamlStringArray(
+        approvalSec.side_effect_verbs,
+        d.approval.sideEffectVerbs
+      ),
+      defaultForUnknownTools: readYamlBool(
+        approvalSec.default_for_unknown_tools,
+        d.approval.defaultForUnknownTools
       ),
     },
   };

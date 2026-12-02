@@ -119,13 +119,135 @@ describe('agent resilience, HITL gate, compaction & domain-agnostic stage gate',
       doesToolRequireApproval({
         toolName: 'run_python_sandbox',
         mode: 'side_effects',
+        explicitRequiresApproval: true,
+      }),
+      true
+    );
+    // Domain-agnostic CRUD verbs across naming styles
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'crm_create_record',
+        mode: 'side_effects',
       }),
       true
     );
     assert.equal(
       doesToolRequireApproval({
-        toolName: 'binance_create_order',
+        toolName: 'deleteUser',
         mode: 'side_effects',
+      }),
+      true
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'k8s-apply',
+        mode: 'side_effects',
+      }),
+      false
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'db.drop_table',
+        mode: 'side_effects',
+      }),
+      true
+    );
+    // Trading-specific words must NOT be hardcoded in the default core policy
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'catalog_order_lookup',
+        mode: 'side_effects',
+      }),
+      false
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'buy_guide',
+        mode: 'side_effects',
+      }),
+      false
+    );
+    // Operator policy adds domain verbs / glob patterns declaratively
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'broker_withdraw_funds',
+        mode: 'side_effects',
+        policy: { alwaysRequireTools: ['broker_*'] },
+      }),
+      true
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'place_trade_ticket',
+        mode: 'side_effects',
+        policy: { sideEffectVerbs: ['trade'] },
+      }),
+      true
+    );
+    // Precedence: alwaysRequireTools beats neverRequireTools and readOnlyHint
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'danger_delete_db',
+        mode: 'side_effects',
+        annotations: { readOnlyHint: true },
+        trustReadOnlyAnnotation: true,
+        policy: {
+          alwaysRequireTools: ['danger_*'],
+          neverRequireTools: ['danger_delete_db'],
+        },
+      }),
+      true
+    );
+    // MCP annotations: destructiveHint / readOnlyHint=false escalate even neutral names
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'workspace_prune',
+        mode: 'side_effects',
+        annotations: { destructiveHint: true },
+      }),
+      true
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'workspace_sync',
+        mode: 'side_effects',
+        annotations: { readOnlyHint: false },
+      }),
+      true
+    );
+    // MCP readOnlyHint=true only trusts trusted system servers (prevents untrusted spoofing)
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'docs_create_preview',
+        mode: 'side_effects',
+        annotations: { readOnlyHint: true },
+        trustReadOnlyAnnotation: true,
+      }),
+      false
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'docs_create_preview',
+        mode: 'side_effects',
+        annotations: { readOnlyHint: true },
+        trustReadOnlyAnnotation: false,
+      }),
+      true
+    );
+    // Empty sideEffectVerbs disables heuristic; defaultForUnknownTools enables fail-closed gate
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'crm_create_record',
+        mode: 'side_effects',
+        policy: { sideEffectVerbs: [] },
+      }),
+      false
+    );
+    assert.equal(
+      doesToolRequireApproval({
+        toolName: 'mystery_rpc_call',
+        mode: 'side_effects',
+        policy: { sideEffectVerbs: [], defaultForUnknownTools: true },
       }),
       true
     );

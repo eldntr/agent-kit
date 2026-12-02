@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { ToolAnnotationsHint } from '../../shared';
 import { appConfig } from '../config/env';
 import { MCPServerRepository } from '../db/catalog-repo';
 import { logger } from '../observability/logger';
@@ -14,6 +15,7 @@ export interface MCPToolEntry {
   description: string;
   inputSchema: Record<string, any>;
   serverConfig: Record<string, any>;
+  annotations?: ToolAnnotationsHint;
 }
 
 export interface PooledMcpClientLike {
@@ -312,6 +314,26 @@ async function loadMcpToolsWithDiagnostics(
           const prefixedName = t.name.startsWith(`${serverName}_`)
             ? t.name
             : `${serverName}_${t.name}`;
+          let annotations: ToolAnnotationsHint | undefined;
+          if (t.annotations && typeof t.annotations === 'object') {
+            const rawAnn = t.annotations as Record<string, unknown>;
+            const extracted: ToolAnnotationsHint = {};
+            if (typeof rawAnn.readOnlyHint === 'boolean') {
+              extracted.readOnlyHint = rawAnn.readOnlyHint;
+            }
+            if (typeof rawAnn.destructiveHint === 'boolean') {
+              extracted.destructiveHint = rawAnn.destructiveHint;
+            }
+            if (typeof rawAnn.idempotentHint === 'boolean') {
+              extracted.idempotentHint = rawAnn.idempotentHint;
+            }
+            if (typeof rawAnn.openWorldHint === 'boolean') {
+              extracted.openWorldHint = rawAnn.openWorldHint;
+            }
+            if (Object.keys(extracted).length > 0) {
+              annotations = extracted;
+            }
+          }
           results.push({
             prefixedName,
             originalName: t.name,
@@ -322,6 +344,7 @@ async function loadMcpToolsWithDiagnostics(
               properties: {},
             },
             serverConfig: srv,
+            ...(annotations ? { annotations } : {}),
           });
         }
       } catch (err: any) {

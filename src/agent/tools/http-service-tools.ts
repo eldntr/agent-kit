@@ -1,10 +1,13 @@
 import type {
   BuiltInToolOverride,
   BuiltInToolsConfig,
+  DeclarativeHttpMethod,
   DeclarativeHttpToolSpec,
 } from '../../shared';
 import type { AgentRuntimePorts } from '../ports';
 import type { AgentToolDefinition, BuildSessionToolsOptions } from './types';
+
+const SAFE_HTTP_METHODS = new Set<DeclarativeHttpMethod>(['GET']);
 
 const TEMPLATE_TOKEN_RE = /\{\{([a-zA-Z0-9_]+)\}\}/g;
 const EXACT_TOKEN_RE = /^\{\{([a-zA-Z0-9_]+)\}\}$/;
@@ -310,7 +313,10 @@ export function buildDeclarativeHttpTools(
       description: entry.description || `Calls ${spec.method} ${spec.service || spec.url}`,
       parameters: buildToolJsonSchema(entry),
       domain: entry.domain || 'http',
-      requiresApproval: entry.requires_approval,
+      requiresApproval:
+        typeof entry.requires_approval === 'boolean'
+          ? entry.requires_approval
+          : !SAFE_HTTP_METHODS.has(spec.method),
       execute: (args) => executeDeclarativeHttpTool(name, entry, spec, args, ports, options),
     });
   }
