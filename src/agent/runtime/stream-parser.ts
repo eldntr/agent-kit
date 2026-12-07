@@ -1,89 +1,74 @@
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
 import type { Interrupt } from '@langchain/langgraph';
-import { generateShortId } from '../../shared';
+import { createThinkStreamSplitter, extractReasoningParts, generateShortId } from '../../shared';
 import type { AgentEvent } from '../types';
 
-/**
- * Extracts text and model-native reasoning/thinking fragments from a streamed AI message chunk.
- */
-export function extractChunkParts(msg: AIMessageChunk | AIMessage): {
+export interface ParsedStreamStep {
+  readonly events: readonly AgentEvent[];
+  readonly thoughts: readonly string[];
+  readonly answers: readonly string[];
+  readonly approvalEvents: readonly AgentEvent[];
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+}
+
+const EMPTY_EVENTS: readonly AgentEvent[] = Object.freeze([]);
+const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
+
+const EMPTY_PARSED_STEP: ParsedStreamStep = Object.freeze({
+  events: EMPTY_EVENTS,
+  thoughts: EMPTY_STRINGS,
+  answers: EMPTY_STRINGS,
+  approvalEvents: EMPTY_EVENTS,
+  promptTokens: 0,
+  completionTokens: 0,
+});
+
+function isSilentInternalChunk(meta?: Record<string, unknown>): boolean {
+  if (!meta) return false;
+  if (Array.isArray(meta.tags) && meta.tags.includes('langsmith:nostream')) {
+    return true;
+  }
+  return typeof meta.langgraph_node === 'string' && meta.langgraph_node.includes('Summarization');
+}
+
+function extractAnswerText(msg: AIMessageChunk | AIMessage): string {
+  if (
+    Array.isArray(msg.content) &&
+    msg.content.some((part) =>
+      Boolean(
+        part && typeof part === 'object' && (part as Record<string, unknown>).thought === true
+      )
+    )
+  ) {
+    return msg.content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object') {
+          const b = part as Record<string, unknown>;
+          if (b.type === 'text' && b.thought !== true && typeof b.text === 'string') {
+            return b.text;
+          }
+        }
+        return '';
+      })
+      .join('');
+  }
+  return msg.text;
+}
+
+function extractChunkParts(msg: AIMessageChunk | AIMessage): {
   text: string;
   thinking: string[];
 } {
-  const thinking: string[] = [];
-  const kw = (msg.additional_kwargs || {}) as Record<string, unknown>;
-  for (const field of [kw.reasoning_content, kw.reasoning]) {
-    if (typeof field === 'string' && field) thinking.push(field.replace(/<\/?think>/gi, ''));
-  }
-  if (typeof msg.content === 'string') return { text: msg.content, thinking };
-  let text = '';
-  if (Array.isArray(msg.content)) {
-    for (const part of msg.content) {
-      if (typeof part === 'string') text += part;
-      else if (part && typeof part === 'object') {
-        const b = part as Record<string, unknown>;
-        if (b.type === 'text' && typeof b.text === 'string') text += b.text;
-        else if (b.type === 'thinking' && typeof b.thinking === 'string') {
-          thinking.push(b.thinking.replace(/<\/?think>/gi, ''));
-        }
-      }
-    }
-  }
-  return { text, thinking };
-}
-
-/**
- * Stateful streaming splitter separating `<think>...</think>` reasoning spans from answer deltas,
- * buffering partial opening/closing `<` tag prefixes across chunk boundaries.
- */
-export function createThinkSplitter() {
-  let inThink = false;
-  let pending = '';
-
-  const drain = (input: string, final: boolean) => {
-    const thoughts: string[] = [];
-    const answers: string[] = [];
-    let buf = pending + input;
-    pending = '';
-
-    while (buf.length > 0) {
-      const tag = inThink ? '</think>' : '<think>';
-      const idx = buf.toLowerCase().indexOf(tag);
-      if (idx !== -1) {
-        const chunk = buf.slice(0, idx);
-        if (chunk) (inThink ? thoughts : answers).push(chunk);
-        inThink = !inThink;
-        buf = buf.slice(idx + tag.length);
-        continue;
-      }
-      if (!final) {
-        const lastLt = buf.lastIndexOf('<');
-        if (
-          lastLt !== -1 &&
-          buf.length - lastLt < 8 &&
-          tag.startsWith(buf.slice(lastLt).toLowerCase())
-        ) {
-          pending = buf.slice(lastLt);
-          buf = buf.slice(0, lastLt);
-        }
-      }
-      if (buf) (inThink ? thoughts : answers).push(buf);
-      break;
-    }
-
-    return { thoughts, answers };
-  };
-
+  const kw = msg.additional_kwargs as Record<string, unknown> | undefined;
   return {
-    push: (text: string) => drain(text, false),
-    flush: () => drain('', true),
+    text: extractAnswerText(msg),
+    thinking: extractReasoningParts(msg.content, kw),
   };
 }
 
-/**
- * Converts a LangGraph HITL `Interrupt` object into an `approval_required` SSE event.
- */
-export function toApprovalRequiredEvent(intr: Interrupt): AgentEvent {
+function toApprovalRequiredEvent(intr: Interrupt): AgentEvent {
   const raw = (intr.value || {}) as Record<string, unknown>;
   const toolCallId =
     typeof raw.tool_call_id === 'string'
@@ -100,10 +85,7 @@ export function toApprovalRequiredEvent(intr: Interrupt): AgentEvent {
   };
 }
 
-/**
- * Sums token usage across non-interrupt LangGraph `updates` node payloads.
- */
-export function extractUpdateTokens(updates: Record<string, unknown>): {
+function extractUpdateTokens(updates: Record<string, unknown>): {
   promptTokens: number;
   completionTokens: number;
 } {
@@ -126,16 +108,121 @@ export function extractUpdateTokens(updates: Record<string, unknown>): {
   return { promptTokens, completionTokens };
 }
 
-const INTERNAL_SILENT_NODE_PATTERNS = ['Summarization'] as const;
+function buildSplitEvents(
+  split: { thoughts: string[]; answers: string[] },
+  events: AgentEvent[],
+  thoughts: string[],
+  answers: string[]
+): void {
+  for (const th of split.thoughts) {
+    thoughts.push(th);
+    events.push({ step: 'thought', content: th });
+  }
+  for (const ans of split.answers) {
+    answers.push(ans);
+    events.push({ step: 'answer', delta: ans });
+  }
+}
+
+export interface LangGraphStreamParserOptions {
+  /** Whether to split inline `<think>...</think>` spans out of answer text (defaults to `true`). */
+  parseThinkTags?: boolean;
+}
 
 /**
- * Returns true when a LangGraph message chunk originates from an internal middleware node
- * (such as LangChain's summarizationMiddleware) whose output should not stream to the user.
+ * Unified stateful parser translating raw LangGraph `[mode, chunk]` stream entries into
+ * normalized `AgentEvent` items, reasoning/answer text buffers, approval interrupts, and token usage.
  */
-export function isInternalMiddlewareNode(meta?: Record<string, unknown>): boolean {
-  const node = meta?.langgraph_node;
-  return (
-    typeof node === 'string' &&
-    INTERNAL_SILENT_NODE_PATTERNS.some((pattern) => node.includes(pattern))
-  );
+export function createLangGraphStreamParser(
+  threadId: string,
+  options?: LangGraphStreamParserOptions
+) {
+  const parseThinkTags = options?.parseThinkTags ?? true;
+  const thinkSplitter = parseThinkTags ? createThinkStreamSplitter() : undefined;
+
+  return {
+    parseEntry(entry: unknown, modelCallCount: number): ParsedStreamStep {
+      if (!Array.isArray(entry) || entry.length < 2) return EMPTY_PARSED_STEP;
+      const [mode, chunk] = entry as [unknown, unknown];
+
+      if (mode === 'messages' && Array.isArray(chunk)) {
+        const [rawMsg, meta] = chunk as [unknown, Record<string, unknown> | undefined];
+        if (!AIMessageChunk.isInstance(rawMsg) && !AIMessage.isInstance(rawMsg)) {
+          return EMPTY_PARSED_STEP;
+        }
+        if (isSilentInternalChunk(meta)) {
+          return EMPTY_PARSED_STEP;
+        }
+
+        const events: AgentEvent[] = [];
+        const thoughts: string[] = [];
+        const answers: string[] = [];
+
+        const dict = rawMsg.toDict();
+        const msgId = rawMsg.id || `ai_${threadId}_${modelCallCount}`;
+        events.push({
+          step: 'lg_message',
+          lg_message: [{ ...dict.data, type: dict.type, id: msgId }, meta || {}],
+        });
+
+        const { text, thinking } = extractChunkParts(rawMsg);
+        for (const th of thinking) {
+          if (th) {
+            thoughts.push(th);
+            events.push({ step: 'thought', content: th });
+          }
+        }
+        if (text) {
+          if (thinkSplitter) {
+            buildSplitEvents(thinkSplitter.push(text), events, thoughts, answers);
+          } else {
+            answers.push(text);
+            events.push({ step: 'answer', delta: text });
+          }
+        }
+
+        return {
+          events,
+          thoughts,
+          answers,
+          approvalEvents: EMPTY_EVENTS,
+          promptTokens: 0,
+          completionTokens: 0,
+        };
+      }
+
+      if (mode === 'updates' && chunk && typeof chunk === 'object') {
+        const updates = chunk as Record<string, unknown>;
+        const approvalEvents = Array.isArray(updates.__interrupt__)
+          ? (updates.__interrupt__ as Interrupt[]).map(toApprovalRequiredEvent)
+          : EMPTY_EVENTS;
+        const { promptTokens, completionTokens } = extractUpdateTokens(updates);
+        return {
+          events: EMPTY_EVENTS,
+          thoughts: EMPTY_STRINGS,
+          answers: EMPTY_STRINGS,
+          approvalEvents,
+          promptTokens,
+          completionTokens,
+        };
+      }
+
+      return EMPTY_PARSED_STEP;
+    },
+
+    flush(): {
+      readonly events: readonly AgentEvent[];
+      readonly thoughts: readonly string[];
+      readonly answers: readonly string[];
+    } {
+      if (!thinkSplitter) {
+        return { events: EMPTY_EVENTS, thoughts: EMPTY_STRINGS, answers: EMPTY_STRINGS };
+      }
+      const events: AgentEvent[] = [];
+      const thoughts: string[] = [];
+      const answers: string[] = [];
+      buildSplitEvents(thinkSplitter.flush(), events, thoughts, answers);
+      return { events, thoughts, answers };
+    },
+  };
 }

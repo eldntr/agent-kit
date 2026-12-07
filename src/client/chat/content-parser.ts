@@ -36,20 +36,7 @@ export function stabilizeStreamingMarkdown(markdown: string): string {
   return markdown;
 }
 
-export function splitThinkBlocks(raw: string): { thought: string; answer: string } {
-  if (!raw) return { thought: '', answer: '' };
-  const thoughts: string[] = [];
-  let answer = raw.replace(/<think>([\s\S]*?)<\/think>/gi, (_m, inner: string) => {
-    if (inner.trim()) thoughts.push(inner.trim());
-    return '';
-  });
-  const unclosedIdx = answer.toLowerCase().indexOf('<think>');
-  if (unclosedIdx !== -1) {
-    thoughts.push(answer.slice(unclosedIdx + 7).trim());
-    answer = answer.slice(0, unclosedIdx);
-  }
-  return { thought: thoughts.join('\n\n'), answer: answer.trimStart() };
-}
+export { splitThinkBlocks } from '../../shared';
 
 export function parseContentSegments(text: string): ContentSegment[] {
   if (!text) return [];

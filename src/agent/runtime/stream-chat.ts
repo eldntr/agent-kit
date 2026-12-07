@@ -1,14 +1,13 @@
 import 'server-only';
-import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
-import { Command, type Interrupt, MemorySaver } from '@langchain/langgraph';
+import type { BaseMessage } from '@langchain/core/messages';
+import { Command } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import { generateShortId, type TodoItem } from '../../shared';
 import type { ApprovalMode } from '../policy/approval-policy';
-import type { AgentRuntimePorts, McpToolDescriptor } from '../ports';
-import { buildSessionAndBuiltinTools, toLangChainTools } from '../tools';
+import type { AgentRuntimePorts } from '../ports';
 import type { AgentEvent, AgentUsageSummary, ChatStreamPayload } from '../types';
 import { prepareTurnAttachments } from './attachments';
-import { buildInterruptOnMap, createAppAgent } from './create-app-agent';
+import { buildTurnAgent, isToolAllowed } from './create-app-agent';
 import { type AgentRunTracker, createRunTracker } from './middleware';
 import { assembleLangChainMessages, buildSystemPromptSection } from './prompt-builder';
 import {
@@ -16,13 +15,9 @@ import {
   loadTurnSessionContext,
   persistAssistantTurn,
 } from './session-context';
-import {
-  createThinkSplitter,
-  extractChunkParts,
-  extractUpdateTokens,
-  isInternalMiddlewareNode,
-  toApprovalRequiredEvent,
-} from './stream-parser';
+import { createLangGraphStreamParser } from './stream-parser';
+
+export { isToolAllowed };
 
 const DEFAULT_USER_ID = 'default';
 
@@ -39,31 +34,10 @@ const RUNTIME_MESSAGES = {
   clientAborted: 'Stopped by client request.',
 } as const;
 
-let fallbackMemorySaver: MemorySaver | undefined;
-
-function getFallbackMemorySaver(): MemorySaver {
-  fallbackMemorySaver ??= new MemorySaver();
-  return fallbackMemorySaver;
-}
-
 function* drainEvents(tracker: AgentRunTracker): Generator<AgentEvent, void, unknown> {
   while (tracker.eventQueue.length > 0) {
     const ev = tracker.eventQueue.shift();
     if (ev) yield ev;
-  }
-}
-
-function* emitSplitParts(
-  split: { thoughts: string[]; answers: string[] },
-  tracker: AgentRunTracker
-): Generator<AgentEvent, void, unknown> {
-  for (const th of split.thoughts) {
-    tracker.thoughts.push(th);
-    yield { step: 'thought', content: th };
-  }
-  for (const ans of split.answers) {
-    tracker.answers.push(ans);
-    yield { step: 'answer', delta: ans };
   }
 }
 
@@ -75,23 +49,6 @@ function isAbortSignalError(err: unknown): boolean {
     e.name === 'APIUserAbortError' ||
     (typeof e.message === 'string' && e.message.toLowerCase().includes('aborted'))
   );
-}
-
-export function isToolAllowed(toolName: string, allowlist?: ReadonlyArray<string>): boolean {
-  if (!Array.isArray(allowlist) || allowlist.length === 0) return true;
-  const target = toolName.trim().toLowerCase();
-  return allowlist.some((raw) => {
-    const p = String(raw || '')
-      .trim()
-      .toLowerCase();
-    if (!p) return false;
-    if (p === '*' || p === target) return true;
-    if (p.endsWith(':*')) {
-      const ns = p.slice(0, -2);
-      return target.startsWith(`${ns}_`) || target.startsWith(`${ns}:`);
-    }
-    return false;
-  });
 }
 
 function resolveTurnOptions(payload: ChatStreamPayload, config: AgentRuntimePorts['config']) {
@@ -156,146 +113,6 @@ function createSubagentRunner(params: {
       usage: subUsage,
     };
   };
-}
-
-async function buildTurnAgent(params: {
-  payload: ChatStreamPayload;
-  sessionId?: string;
-  effUserId: string;
-  effModel: string;
-  effTemp: number;
-  fallbackModels: ReadonlyArray<string>;
-  approvalMode: ApprovalMode;
-  depth: number;
-  isResume: boolean;
-  systemPrompt?: string;
-  signal?: AbortSignal;
-  tracker: AgentRunTracker;
-  ports: AgentRuntimePorts;
-}) {
-  const {
-    payload,
-    sessionId,
-    effUserId,
-    effModel,
-    effTemp,
-    fallbackModels,
-    approvalMode,
-    depth,
-    isResume,
-    systemPrompt,
-    signal,
-    tracker,
-    ports,
-  } = params;
-
-  const subagentRunner = createSubagentRunner({
-    depth,
-    effUserId,
-    effModel,
-    approvalMode,
-    signal,
-    ports,
-  });
-
-  const allowedTools = payload.allowed_tools?.length ? payload.allowed_tools : undefined;
-  const localTools = buildSessionAndBuiltinTools(sessionId, effUserId, ports, {
-    depth,
-    signal,
-    model: effModel,
-    approvalMode,
-    ports,
-    runSubagent: subagentRunner,
-  }).filter((t) => isToolAllowed(t.name, allowedTools));
-
-  const mcpRaw = await ports.mcp.getSystemTools();
-  const customMcp = payload.custom_mcps?.length
-    ? await ports.mcp.loadCustomTools(payload.custom_mcps)
-    : [];
-  const mcpTools: McpToolDescriptor[] = [...mcpRaw, ...customMcp].filter((mt) =>
-    isToolAllowed(mt.prefixedName, allowedTools)
-  );
-
-  const { tools, metadataByName, toolDomainMap } = toLangChainTools({
-    localTools,
-    mcpTools,
-    builtInToolOverrides: ports.config.tools,
-    ports,
-    signal,
-  });
-
-  const primaryModel = ports.llm.createChatModel({
-    model: effModel,
-    temperature: effTemp,
-    maxRetries: ports.config.maxRetries,
-    streaming: true,
-  });
-  const fallbackInstances = fallbackModels
-    .map((m) => m.trim())
-    .filter((m) => m && m !== effModel)
-    .map((m) =>
-      ports.llm.createChatModel({
-        model: m,
-        temperature: effTemp,
-        maxRetries: ports.config.maxRetries,
-        streaming: true,
-      })
-    );
-
-  let checkpointer: BaseCheckpointSaver;
-  if (ports.checkpointer) {
-    checkpointer = await ports.checkpointer.getSaver();
-  } else {
-    if (isResume) {
-      ports.logger?.warn(
-        'Resuming HITL turn without a persistent checkpointer; falling back to in-process MemorySaver.',
-        { sessionId }
-      );
-    }
-    checkpointer = getFallbackMemorySaver();
-  }
-
-  const interruptOn = buildInterruptOnMap(
-    metadataByName,
-    approvalMode,
-    ports.config.approvalPolicy
-  );
-
-  const serviceName = ports.config.serviceName || 'agent-kit';
-
-  const configured = createAppAgent({
-    model: primaryModel,
-    fallbackModels: fallbackInstances,
-    primaryModelId: effModel,
-    fallbackModelIds: fallbackModels,
-    tools,
-    systemPrompt,
-    checkpointer,
-    signal,
-    headless: payload.headless === true,
-    interruptOn,
-    toolDomainMap,
-    sessionId,
-    userId: effUserId,
-    tracker,
-    ports,
-  }).withConfig({
-    runName:
-      depth > 0
-        ? `${serviceName}-subagent`
-        : isResume
-          ? `${serviceName}-resume`
-          : `${serviceName}-turn`,
-    tags: [serviceName, `approval:${approvalMode}`, `depth:${depth}`],
-    metadata: {
-      user_id: effUserId,
-      session_id: sessionId || 'ephemeral',
-      model: effModel,
-      depth,
-    },
-  });
-
-  return { configured, checkpointer, toolCount: tools.length };
 }
 
 interface PreparedTurnContext {
@@ -453,6 +270,7 @@ export async function* streamAgentChat(
   const threadId = sessionId || generateShortId('ephemeral');
   let pausedForApproval = false;
   let aborted = false;
+  let hasError = false;
   let finalUsage: AgentUsageSummary | undefined;
 
   try {
@@ -480,6 +298,14 @@ export async function* streamAgentChat(
       signal,
       tracker,
       ports,
+      runSubagent: createSubagentRunner({
+        depth,
+        effUserId,
+        effModel,
+        approvalMode,
+        signal,
+        ports,
+      }),
     });
 
     const streamInput = await buildStreamInput({
@@ -504,52 +330,23 @@ export async function* streamAgentChat(
       [string, unknown]
     >;
 
-    let interrupted: Interrupt[] | null = null;
+    let pendingApprovals: readonly AgentEvent[] = [];
     let promptTokens = 0;
     let completionTokens = 0;
-    const thinkSplitter = createThinkSplitter();
+    const parser = createLangGraphStreamParser(threadId);
 
     for await (const entry of lgStream) {
       if (signal?.aborted) break;
       yield* drainEvents(tracker);
-      if (!Array.isArray(entry) || entry.length < 2) continue;
-      const [mode, chunk] = entry;
-
-      if (mode === 'messages' && Array.isArray(chunk)) {
-        const [rawMsg, meta] = chunk as [unknown, Record<string, unknown> | undefined];
-        if (!AIMessageChunk.isInstance(rawMsg) && !AIMessage.isInstance(rawMsg)) continue;
-        if (isInternalMiddlewareNode(meta)) continue;
-        const dict = rawMsg.toDict();
-        const msgId = rawMsg.id || `ai_${threadId}_${tracker.modelCallCount}`;
-        yield {
-          step: 'lg_message',
-          lg_message: [{ ...dict.data, type: dict.type, id: msgId }, meta || {}],
-        };
-        const { text, thinking } = extractChunkParts(rawMsg);
-        for (const th of thinking) {
-          if (th) {
-            tracker.thoughts.push(th);
-            yield { step: 'thought', content: th };
-          }
-        }
-        if (text) {
-          yield* emitSplitParts(thinkSplitter.push(text), tracker);
-        }
-      } else if (mode === 'updates' && chunk && typeof chunk === 'object') {
-        const updates = chunk as Record<string, unknown>;
-        if (Array.isArray(updates.__interrupt__) && updates.__interrupt__.length > 0) {
-          interrupted = updates.__interrupt__ as Interrupt[];
-        }
-        const tokens = extractUpdateTokens(updates);
-        promptTokens += tokens.promptTokens;
-        completionTokens += tokens.completionTokens;
-      }
-
+      const parsed = parser.parseEntry(entry, tracker.modelCallCount);
+      if (parsed.thoughts.length > 0) tracker.thoughts.push(...parsed.thoughts);
+      if (parsed.answers.length > 0) tracker.answers.push(...parsed.answers);
+      if (parsed.approvalEvents.length > 0) pendingApprovals = parsed.approvalEvents;
+      promptTokens += parsed.promptTokens;
+      completionTokens += parsed.completionTokens;
+      for (const ev of parsed.events) yield ev;
       yield* drainEvents(tracker);
     }
-
-    yield* drainEvents(tracker);
-    yield* emitSplitParts(thinkSplitter.flush(), tracker);
 
     if (signal?.aborted) {
       aborted = true;
@@ -558,12 +355,15 @@ export async function* streamAgentChat(
       return;
     }
 
-    if (interrupted?.length) {
+    yield* drainEvents(tracker);
+    const tail = parser.flush();
+    if (tail.thoughts.length > 0) tracker.thoughts.push(...tail.thoughts);
+    if (tail.answers.length > 0) tracker.answers.push(...tail.answers);
+    for (const ev of tail.events) yield ev;
+
+    if (pendingApprovals.length > 0) {
       pausedForApproval = true;
-      yield* drainEvents(tracker);
-      for (const intr of interrupted) {
-        yield toApprovalRequiredEvent(intr);
-      }
+      for (const ev of pendingApprovals) yield ev;
       yield { step: 'done' };
       return;
     }
@@ -595,17 +395,18 @@ export async function* streamAgentChat(
     yield { step: 'usage', usage: finalUsage };
     yield { step: 'done' };
   } catch (err: unknown) {
-    yield* drainEvents(tracker);
     if (isAbortSignalError(err) || signal?.aborted) {
       aborted = true;
       yield { step: 'status', message: RUNTIME_MESSAGES.clientAborted };
       yield { step: 'done' };
       return;
     }
+    hasError = true;
+    yield* drainEvents(tracker);
     const message = err instanceof Error ? err.message : String(err);
     yield { step: 'error', error: message };
   } finally {
-    if (!pausedForApproval && !aborted) {
+    if (!pausedForApproval && !aborted && !hasError) {
       await persistAssistantTurn({ sessionId, depth, effUserId, tracker, finalUsage, ports });
     }
   }

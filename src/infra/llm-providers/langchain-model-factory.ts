@@ -1,6 +1,7 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { HumanMessage } from '@langchain/core/messages';
 import { ChatOpenAI } from '@langchain/openai';
+import { extractReasoningFromKwargs } from '../../shared';
 import type { ManifestLlmProvider } from '../config/app-manifest';
 import { appConfig, type EnvMap, loadConfig } from '../config/env';
 
@@ -88,6 +89,10 @@ export function createLangChainChatModel(params: {
     );
   }
 
+  const nonStreamingFlags = streaming
+    ? {}
+    : { disableStreaming: true, tags: ['langsmith:nostream'] };
+
   if (provider === 'openai') {
     return new ChatOpenAI({
       model: modelName,
@@ -98,6 +103,7 @@ export function createLangChainChatModel(params: {
       maxRetries: params.maxRetries ?? cfg.maxRetries,
       streaming,
       streamUsage: true,
+      ...nonStreamingFlags,
     });
   }
 
@@ -110,6 +116,7 @@ export function createLangChainChatModel(params: {
     maxRetries: params.maxRetries ?? cfg.maxRetries,
     streaming,
     streamUsage: true,
+    ...nonStreamingFlags,
     configuration: {
       baseURL: cfg.openrouterBaseUrl,
       defaultHeaders: {
@@ -196,14 +203,12 @@ export function extractLangChainResponsePreview(response: {
       .join('');
     if (joined.trim()) return joined.trim();
   }
-  const kw = response.additional_kwargs;
-  if (kw && typeof kw.reasoning_content === 'string' && kw.reasoning_content.trim()) {
-    return kw.reasoning_content.trim();
-  }
-  if (kw && typeof kw.reasoning === 'string' && kw.reasoning.trim()) {
-    return kw.reasoning.trim();
-  }
-  return '';
+  const reasoning = extractReasoningFromKwargs(
+    response.additional_kwargs as Record<string, unknown> | undefined
+  )
+    .join('\n')
+    .trim();
+  return reasoning;
 }
 
 /**

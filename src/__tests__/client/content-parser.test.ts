@@ -7,6 +7,7 @@ import {
   splitThinkBlocks,
   stabilizeStreamingMarkdown,
 } from '../../client/chat/content-parser';
+import { extractReasoningParts } from '../../shared';
 
 describe('content-parser', () => {
   it('splits <think> blocks cleanly even while streaming an unclosed tag', () => {
@@ -72,5 +73,39 @@ describe('content-parser', () => {
     assert.equal(stabilizeStreamingMarkdown('This is **important'), 'This is **important**');
     const balanced = '```ts\nconst x = 1;\n```\n\nAll **good** with `code`.';
     assert.equal(stabilizeStreamingMarkdown(balanced), balanced);
+  });
+
+  it('extracts multi-provider reasoning parts with strict deduplication priority', () => {
+    // Priority 1: structured content blocks beat additional_kwargs (no duplication)
+    assert.deepEqual(
+      extractReasoningParts([{ type: 'thinking', thinking: '<think>Block thought</think>' }], {
+        reasoning_content: 'Kwargs duplicate',
+      }),
+      ['Block thought']
+    );
+
+    // LangChain v1 reasoning + OpenAI Responses summary blocks
+    assert.deepEqual(
+      extractReasoningParts([
+        { type: 'reasoning', reasoning: 'LC v1 reasoning' },
+        { type: 'reasoning', summary: [{ type: 'summary_text', text: 'Responses summary' }] },
+      ]),
+      ['LC v1 reasoning', 'Responses summary']
+    );
+
+    // Gemini thought-flagged text block
+    assert.deepEqual(
+      extractReasoningParts([{ type: 'text', text: 'Gemini internal step', thought: true }]),
+      ['Gemini internal step']
+    );
+
+    // Priority 2: fallback to additional_kwargs stops at first matching key
+    assert.deepEqual(
+      extractReasoningParts('plain answer', {
+        reasoning_content: 'Primary kw reasoning',
+        reasoning: 'Secondary kw duplicate',
+      }),
+      ['Primary kw reasoning']
+    );
   });
 });

@@ -5,6 +5,7 @@ import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/mes
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { MemorySaver } from '@langchain/langgraph';
 import { streamAgentChat } from '../../agent/runtime';
+import { createLangGraphStreamParser } from '../../agent/runtime/stream-parser';
 import { DEFAULT_AGENT_RUNTIME_CONFIG, type AgentRuntimePorts } from '../../agent/ports';
 import type { AgentEvent } from '../../agent/types';
 import {
@@ -504,5 +505,60 @@ describe('Idiomatic LangChain E2E, Durable HITL Pause/Resume & Turn Registry', (
     // Only incoming user message is persisted; aborted assistant turn is skipped.
     assert.equal(persistedMessages.length, 1);
     assert.equal(persistedMessages[0].role, 'user');
+  });
+
+  it('filters silent middleware chunks, separates Gemini thought blocks, and supports parseThinkTags: false', () => {
+    const parser = createLangGraphStreamParser('thread_p1');
+
+    // Empty / silent chunks are ignored and return a frozen step
+    const nostreamStep = parser.parseEntry(
+      [
+        'messages',
+        [new AIMessageChunk({ content: 'Internal summary' }), { tags: ['langsmith:nostream'] }],
+      ],
+      0
+    );
+    assert.equal(nostreamStep.events.length, 0);
+    assert.equal(Object.isFrozen(nostreamStep), true);
+
+    const summarizationStep = parser.parseEntry(
+      [
+        'messages',
+        [
+          new AIMessageChunk({ content: 'Summary text' }),
+          { langgraph_node: 'SummarizationMiddleware.before_model' },
+        ],
+      ],
+      0
+    );
+    assert.equal(summarizationStep.events.length, 0);
+
+    // Gemini `{ thought: true }` stays in `thoughts` and does NOT leak into `answers`
+    const geminiStep = parser.parseEntry(
+      [
+        'messages',
+        [
+          new AIMessageChunk({
+            content: [
+              { type: 'text', text: 'Hidden reasoning', thought: true },
+              { type: 'text', text: 'Visible reply' },
+            ],
+          }),
+          { langgraph_node: 'model_request' },
+        ],
+      ],
+      1
+    );
+    assert.deepEqual(geminiStep.thoughts, ['Hidden reasoning']);
+    assert.deepEqual(geminiStep.answers, ['Visible reply']);
+
+    // Disabling inline <think> tag parsing leaves literal <think> tags intact in answers
+    const rawParser = createLangGraphStreamParser('thread_p2', { parseThinkTags: false });
+    const rawStep = rawParser.parseEntry(
+      ['messages', [new AIMessageChunk({ content: 'Example: <think>tag</think>' }), {}]],
+      1
+    );
+    assert.deepEqual(rawStep.thoughts, []);
+    assert.deepEqual(rawStep.answers, ['Example: <think>tag</think>']);
   });
 });

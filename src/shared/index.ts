@@ -6,3 +6,4 @@ export * from './chat';
 export * from './automation';
 export * from './tools-manifest';
 export * from './identifiers';
+export * from './reasoning';
