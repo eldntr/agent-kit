@@ -1,7 +1,13 @@
+import 'server-only';
 import crypto from 'crypto';
 import type { ApprovalPolicyConfig } from '../../shared';
 import type { AppBrandingConfig } from '../../shared/app-config';
-import { getConfigDir, loadAppManifest, type ManifestApprovalMode } from './app-manifest';
+import {
+  getConfigDir,
+  loadAppManifest,
+  type ManifestApprovalMode,
+  type ManifestLlmProvider,
+} from './app-manifest';
 
 export type EnvMap = Record<string, string | undefined>;
 export type SandboxDefaultRuntime = 'bash' | 'python';
@@ -14,6 +20,8 @@ export interface GraderConfig {
     readonly sessionTtlSeconds: number;
   };
   readonly llm: {
+    readonly provider: ManifestLlmProvider;
+    readonly openaiApiKey: string;
     readonly openrouterApiKey: string;
     readonly openrouterBaseUrl: string;
     readonly openrouterModel: string;
@@ -51,6 +59,9 @@ export interface GraderConfig {
     readonly maxContextTokens: number;
     readonly compactKeepRecent: number;
     readonly maxIterations: number;
+    readonly subagentMaxIterations: number;
+    readonly subagentMaxDepth: number;
+    readonly maxTemperature: number;
     readonly defaultTemperature: number;
     readonly defaultApprovalMode: ManifestApprovalMode;
   };
@@ -75,6 +86,12 @@ export interface GraderConfig {
     readonly trustedProxyHops: number;
     readonly allowPrivateOutboundUrls: boolean;
     readonly adminUsers: ReadonlyArray<string>;
+  };
+  readonly observability: {
+    readonly langsmithTracing: boolean;
+    readonly langsmithApiKey: string;
+    readonly langsmithProject: string;
+    readonly langsmithEndpoint: string;
   };
 }
 
@@ -171,6 +188,14 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
         .filter(Boolean)
     : [];
 
+  const maxAgentTemperature = readFloat(
+    env,
+    'MAX_TEMPERATURE',
+    defaults.agent.maxTemperature,
+    0,
+    2
+  );
+
   return {
     app,
     auth: {
@@ -179,6 +204,13 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
       sessionTtlSeconds: readInt(env, 'AUTH_SESSION_TTL_SECONDS', 7 * 24 * 60 * 60, 300),
     },
     llm: {
+      provider: (() => {
+        const raw = readString(env, 'LLM_PROVIDER', defaults.llm.provider).toLowerCase();
+        return raw === 'openai' || raw === 'anthropic' || raw === 'google' || raw === 'openrouter'
+          ? raw
+          : defaults.llm.provider;
+      })(),
+      openaiApiKey: readString(env, 'OPENAI_API_KEY', ''),
       openrouterApiKey: readString(env, 'OPENROUTER_API_KEY', ''),
       openrouterBaseUrl: readUrl(env, 'OPENROUTER_BASE_URL', defaults.llm.baseUrl),
       openrouterModel: readString(env, 'OPENROUTER_MODEL', defaults.llm.defaultModel),
@@ -221,12 +253,20 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
       maxContextTokens: readInt(env, 'MAX_CONTEXT_TOKENS', defaults.agent.maxContextTokens, 1000),
       compactKeepRecent: readInt(env, 'COMPACT_KEEP_RECENT', defaults.agent.compactKeepRecent, 2),
       maxIterations: readInt(env, 'MAX_AGENT_ITERATIONS', defaults.agent.maxIterations, 1),
+      subagentMaxIterations: readInt(
+        env,
+        'SUBAGENT_MAX_ITERATIONS',
+        defaults.agent.subagentMaxIterations,
+        1
+      ),
+      subagentMaxDepth: readInt(env, 'SUBAGENT_MAX_DEPTH', defaults.agent.subagentMaxDepth, 0),
+      maxTemperature: maxAgentTemperature,
       defaultTemperature: readFloat(
         env,
         'DEFAULT_TEMPERATURE',
         defaults.agent.defaultTemperature,
         0,
-        1.5
+        maxAgentTemperature
       ),
       defaultApprovalMode: defaults.agent.defaultApprovalMode,
     },
@@ -266,6 +306,20 @@ export function loadConfig(env: EnvMap = process.env): GraderConfig {
       trustedProxyHops: readInt(env, 'TRUSTED_PROXY_HOPS', 0, 0),
       allowPrivateOutboundUrls: readBool(env, 'ALLOW_PRIVATE_OUTBOUND_URLS', false),
       adminUsers,
+    },
+    observability: {
+      langsmithTracing: readBool(env, 'LANGSMITH_TRACING', defaults.observability.langsmithTracing),
+      langsmithApiKey: readString(env, 'LANGSMITH_API_KEY', ''),
+      langsmithProject: readString(
+        env,
+        'LANGSMITH_PROJECT',
+        defaults.observability.langsmithProject
+      ),
+      langsmithEndpoint: readUrl(
+        env,
+        'LANGSMITH_ENDPOINT',
+        defaults.observability.langsmithEndpoint
+      ),
     },
   };
 }

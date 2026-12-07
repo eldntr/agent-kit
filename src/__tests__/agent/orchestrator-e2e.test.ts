@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { streamAgentChat } from '../../agent/orchestrator/orchestrator';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
+import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
+import { MemorySaver } from '@langchain/langgraph';
+import { streamAgentChat } from '../../agent/runtime';
 import { DEFAULT_AGENT_RUNTIME_CONFIG, type AgentRuntimePorts } from '../../agent/ports';
 import type { AgentEvent } from '../../agent/types';
 import {
@@ -9,16 +13,105 @@ import {
   registerActiveChatTurn,
 } from '../../server/use-cases/chat/turn-registry';
 
-function createScriptedE2EPorts(): {
+interface ScriptTurnSpec {
+  content: string;
+  reasoningContent?: string;
+  responseModelName?: string;
+  toolCalls?: Array<{ id: string; name: string; args: Record<string, any> }>;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+class ScriptedE2EChatModel extends BaseChatModel {
+  private turnIdx = 0;
+
+  constructor(private readonly turns: ScriptTurnSpec[]) {
+    super({});
+  }
+
+  _llmType(): string {
+    return 'scripted-e2e';
+  }
+
+  bindTools(): this {
+    return this;
+  }
+
+  private buildAiMessage(spec: ScriptTurnSpec): AIMessage {
+    return new AIMessage({
+      content: spec.content,
+      additional_kwargs: spec.reasoningContent ? { reasoning_content: spec.reasoningContent } : {},
+      response_metadata: spec.responseModelName ? { model_name: spec.responseModelName } : {},
+      tool_calls: (spec.toolCalls || []).map((tc) => ({
+        id: tc.id,
+        name: tc.name,
+        args: tc.args,
+      })),
+      usage_metadata: {
+        input_tokens: spec.inputTokens ?? 50,
+        output_tokens: spec.outputTokens ?? 10,
+        total_tokens: (spec.inputTokens ?? 50) + (spec.outputTokens ?? 10),
+      },
+    });
+  }
+
+  async _generate(_messages: BaseMessage[]): Promise<ChatResult> {
+    const spec = this.turns[Math.min(this.turnIdx, this.turns.length - 1)] ?? { content: 'Done.' };
+    this.turnIdx += 1;
+    const msg = this.buildAiMessage(spec);
+    return { generations: [{ text: spec.content, message: msg }] };
+  }
+
+  async *_streamResponseChunks(_messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    const spec = this.turns[Math.min(this.turnIdx, this.turns.length - 1)] ?? { content: 'Done.' };
+    this.turnIdx += 1;
+    yield new ChatGenerationChunk({
+      text: spec.content,
+      message: new AIMessageChunk({
+        content: spec.content,
+        additional_kwargs: spec.reasoningContent
+          ? { reasoning_content: spec.reasoningContent }
+          : {},
+        response_metadata: spec.responseModelName ? { model_name: spec.responseModelName } : {},
+        tool_calls: (spec.toolCalls || []).map((tc) => ({
+          id: tc.id,
+          name: tc.name,
+          args: tc.args,
+        })),
+        tool_call_chunks: (spec.toolCalls || []).map((tc, idx) => ({
+          id: tc.id,
+          name: tc.name,
+          args: JSON.stringify(tc.args),
+          index: idx,
+        })),
+        usage_metadata: {
+          input_tokens: spec.inputTokens ?? 50,
+          output_tokens: spec.outputTokens ?? 10,
+          total_tokens: (spec.inputTokens ?? 50) + (spec.outputTokens ?? 10),
+        },
+      }),
+    });
+  }
+}
+
+function createScriptedE2EPorts(
+  turns: ScriptTurnSpec[],
+  options?: {
+    sharedSaver?: MemorySaver;
+    onSandboxRun?: (code: string) => void;
+  }
+): {
   ports: AgentRuntimePorts;
   persistedMessages: Array<Record<string, any>>;
   publishedArtifacts: Array<{ filename: string; syncToSandbox?: boolean }>;
   mcpCalls: Array<{ name: string; args: Record<string, any> }>;
+  saver: MemorySaver;
 } {
   const persistedMessages: Array<Record<string, any>> = [];
   const publishedArtifacts: Array<{ filename: string; syncToSandbox?: boolean }> = [];
   const mcpCalls: Array<{ name: string; args: Record<string, any> }> = [];
-  let llmTurn = 0;
+  const saver = options?.sharedSaver ?? new MemorySaver();
+  const sharedModel = new ScriptedE2EChatModel(turns);
 
   const ports: AgentRuntimePorts = {
     sessions: {
@@ -60,7 +153,7 @@ function createScriptedE2EPorts(): {
     artifacts: {
       publishSessionArtifact: async (p) => {
         publishedArtifacts.push({ filename: p.filename, syncToSandbox: p.syncToSandbox });
-        await new Promise((r) => setTimeout(r, 10)); // Verify await completes BEFORE observation!
+        await new Promise((r) => setTimeout(r, 10));
         return {
           kind: p.filename.endsWith('.png') ? 'chart' : 'file',
           name: p.filename,
@@ -71,39 +164,7 @@ function createScriptedE2EPorts(): {
     },
     llm: {
       getDefaultModelId: () => 'test/scripted-model',
-      streamCompletion: async () => {
-        llmTurn += 1;
-        if (llmTurn === 1) {
-          async function* turn1() {
-            yield {
-              choices: [
-                {
-                  delta: {
-                    content: '<think>Query metrics first</think>',
-                    tool_calls: [
-                      {
-                        index: 0,
-                        id: 'tc_1',
-                        function: { name: 'analytics_query', arguments: '{"table":"sales"}' },
-                      },
-                    ],
-                  },
-                },
-              ],
-              usage: { prompt_tokens: 100, completion_tokens: 20 },
-            };
-          }
-          return { stream: turn1(), modelUsed: 'test/scripted-model', fallbackUsed: false };
-        }
-
-        async function* turn2() {
-          yield {
-            choices: [{ delta: { content: 'Exported sales dataset and verified 2 rows.' } }],
-            usage: { prompt_tokens: 140, completion_tokens: 15 },
-          };
-        }
-        return { stream: turn2(), modelUsed: 'test/scripted-model', fallbackUsed: false };
-      },
+      createChatModel: () => sharedModel,
     },
     mcp: {
       getSystemTools: async () => [
@@ -112,7 +173,7 @@ function createScriptedE2EPorts(): {
           originalName: 'query',
           serverName: 'analytics',
           description: 'Query analytics table',
-          inputSchema: { type: 'object', properties: {} },
+          inputSchema: { type: 'object', properties: { table: { type: 'string' } } },
           serverConfig: { name: 'analytics', url: 'https://mcp.example.com/sse' },
         },
       ],
@@ -128,14 +189,14 @@ function createScriptedE2EPorts(): {
         };
       },
     },
-    approval: {
-      createPendingApproval: () => ({
-        approvalId: 'apr_unused',
-        promise: Promise.resolve({ approved: true }),
-      }),
+    checkpointer: {
+      getSaver: async () => saver,
     },
     sandbox: {
-      runCommand: async () => ({ textOutput: 'ok', artifacts: [] }),
+      runCommand: async ({ code }) => {
+        options?.onSandboxRun?.(code);
+        return { textOutput: 'Sandbox executed: 42', artifacts: [] };
+      },
     },
     services: {
       getService: async () => null,
@@ -146,14 +207,30 @@ function createScriptedE2EPorts(): {
     config: DEFAULT_AGENT_RUNTIME_CONFIG,
   };
 
-  return { ports, persistedMessages, publishedArtifacts, mcpCalls };
+  return { ports, persistedMessages, publishedArtifacts, mcpCalls, saver };
 }
 
-describe('Pure Orchestrator E2E & Turn Registry', () => {
-  it('runs a multi-step scripted ReAct loop purely via AgentRuntimePorts with awaited artifact export', async () => {
-    const { ports, persistedMessages, publishedArtifacts, mcpCalls } = createScriptedE2EPorts();
-    const events: AgentEvent[] = [];
+describe('Idiomatic LangChain E2E, Durable HITL Pause/Resume & Turn Registry', () => {
+  it('runs a scripted ReAct loop via createAppAgent + awaited artifact export + stage gate + reasoning', async () => {
+    const { ports, persistedMessages, publishedArtifacts, mcpCalls } = createScriptedE2EPorts([
+      {
+        content: '<think>Query metrics first</think>',
+        reasoningContent: 'Checking analytics and ignoring mixed-domain tool.',
+        toolCalls: [
+          { id: 'tc_1', name: 'analytics_query', args: { table: 'sales' } },
+          { id: 'tc_2', name: 'run_python_sandbox', args: { code: 'print(1)' } },
+        ],
+        inputTokens: 100,
+        outputTokens: 20,
+      },
+      {
+        content: 'Exported sales dataset and verified 2 rows.',
+        inputTokens: 140,
+        outputTokens: 15,
+      },
+    ]);
 
+    const events: AgentEvent[] = [];
     for await (const ev of streamAgentChat(
       {
         session_id: 'sess_e2e_1',
@@ -168,8 +245,11 @@ describe('Pure Orchestrator E2E & Turn Registry', () => {
 
     assert.equal(mcpCalls.length, 1);
     assert.deepEqual(mcpCalls[0], { name: 'analytics_query', args: { table: 'sales' } });
+    assert.equal(
+      events.some((e) => e.step === 'action' && e.tool === 'run_python_sandbox'),
+      false
+    );
 
-    // Verify artifact was awaited & emitted BEFORE observation and final answer
     const artifactIdx = events.findIndex((e) => e.step === 'artifact');
     const obsIdx = events.findIndex((e) => e.step === 'observation');
     const answerIdx = events.findIndex((e) => e.step === 'answer');
@@ -178,14 +258,167 @@ describe('Pure Orchestrator E2E & Turn Registry', () => {
     assert.ok(obsIdx < answerIdx);
 
     assert.equal(publishedArtifacts.length, 1);
-    assert.equal(publishedArtifacts[0].filename, 'analytics_query_sales.csv');
+    assert.equal(publishedArtifacts[0].filename, 'analytics_query.json');
     assert.equal(publishedArtifacts[0].syncToSandbox, true);
 
-    assert.equal(persistedMessages.length, 2); // user + assistant
+    assert.ok(events.some((e) => e.step === 'thought' && e.content?.includes('Query metrics')));
+    const usageEv = events.find((e) => e.step === 'usage');
+    assert.ok(usageEv?.usage);
+    assert.equal(usageEv.usage.prompt_tokens, 240);
+    assert.equal(usageEv.usage.completion_tokens, 35);
+
+    assert.equal(persistedMessages.length, 2);
     const assistantSaved = persistedMessages[1];
     assert.equal(assistantSaved.role, 'assistant');
     assert.match(assistantSaved.content, /Exported sales dataset/);
     assert.equal(assistantSaved.artifacts?.length, 1);
+  });
+
+  it('closes SSE cleanly on HITL interrupt without premature assistant persist, then resumes durably on approve & reject', async () => {
+    const sharedSaver = new MemorySaver();
+    let sandboxExecutedCount = 0;
+
+    // 1. Turn pauses on run_python_sandbox and exits cleanly (only user message persisted so far)
+    const { ports: initialPorts, persistedMessages: turn1Messages } = createScriptedE2EPorts(
+      [
+        {
+          content: '',
+          toolCalls: [{ id: 'tc_hitl_1', name: 'run_python_sandbox', args: { code: 'print(42)' } }],
+        },
+        { content: 'Recovered after server restart: result is 42.' },
+      ],
+      {
+        sharedSaver,
+        onSandboxRun: () => {
+          sandboxExecutedCount += 1;
+        },
+      }
+    );
+
+    const initialEvents: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_durable_hitl',
+        approval_mode: 'side_effects',
+        messages: [{ role: 'user', content: 'Run computation' }],
+      },
+      'alice',
+      undefined,
+      initialPorts
+    )) {
+      initialEvents.push(ev);
+    }
+
+    const approval1 = initialEvents.find((e) => e.step === 'approval_required');
+    assert.equal(sandboxExecutedCount, 0);
+    assert.equal(
+      initialEvents.some((e) => e.step === 'observation'),
+      false
+    );
+    assert.ok(approval1 && approval1.step === 'approval_required');
+    assert.equal(turn1Messages.length, 1); // Only incoming user message; assistant waits for resume
+    assert.equal(approval1.tool, 'run_python_sandbox');
+    assert.equal(initialEvents[initialEvents.length - 1].step, 'done');
+
+    // 2. Resume durably (approved) via unified streamAgentChat + Command({ resume }) sharing the same checkpointer
+    const { ports: recoveredPorts, persistedMessages: recoveredMessages } = createScriptedE2EPorts(
+      [{ content: 'Recovered after server restart: result is 42.' }],
+      {
+        sharedSaver,
+        onSandboxRun: () => {
+          sandboxExecutedCount += 1;
+        },
+      }
+    );
+
+    const resumedApprovedEvents: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_durable_hitl',
+        approval_mode: 'side_effects',
+        messages: [],
+        resume: {
+          approval_id: approval1.approval_id,
+          tool: approval1.tool,
+          approved: true,
+          note: 'Approved post-restart',
+        },
+      },
+      'alice',
+      undefined,
+      recoveredPorts
+    )) {
+      resumedApprovedEvents.push(ev);
+    }
+
+    assert.equal(sandboxExecutedCount, 1);
+    assert.ok(resumedApprovedEvents.some((e) => e.step === 'done'));
+    assert.equal(recoveredMessages.length, 1);
+    assert.equal(recoveredMessages[0].role, 'assistant');
+    assert.match(recoveredMessages[0].content, /Recovered after server restart/);
+
+    // 3. Durable rejection path on a separate interrupted thread
+    const rejectSaver = new MemorySaver();
+    let rejectedSandboxCount = 0;
+    const { ports: rejectInitialPorts } = createScriptedE2EPorts(
+      [
+        {
+          content: '',
+          toolCalls: [{ id: 'tc_hitl_2', name: 'run_linux_sandbox', args: { command: 'whoami' } }],
+        },
+        { content: 'Execution halted per rejection.' },
+      ],
+      { sharedSaver: rejectSaver }
+    );
+
+    const rejectInitEvents: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_durable_reject',
+        approval_mode: 'side_effects',
+        messages: [{ role: 'user', content: 'Check user' }],
+      },
+      'alice',
+      undefined,
+      rejectInitialPorts
+    )) {
+      rejectInitEvents.push(ev);
+    }
+
+    const rejectApproval = rejectInitEvents.find((e) => e.step === 'approval_required');
+    assert.ok(rejectApproval && rejectApproval.step === 'approval_required');
+
+    const { ports: rejectRecoveredPorts, persistedMessages: rejectPersisted } =
+      createScriptedE2EPorts([{ content: 'Execution halted per rejection.' }], {
+        sharedSaver: rejectSaver,
+        onSandboxRun: () => {
+          rejectedSandboxCount += 1;
+        },
+      });
+
+    const resumedRejectedEvents: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_durable_reject',
+        approval_mode: 'side_effects',
+        messages: [],
+        resume: {
+          approval_id: rejectApproval.approval_id,
+          tool: rejectApproval.tool,
+          approved: false,
+          note: 'Denied post-restart',
+        },
+      },
+      'alice',
+      undefined,
+      rejectRecoveredPorts
+    )) {
+      resumedRejectedEvents.push(ev);
+    }
+
+    assert.equal(rejectedSandboxCount, 0);
+    assert.ok(resumedRejectedEvents.some((e) => e.step === 'done'));
+    assert.match(rejectPersisted[0]?.content ?? '', /Execution halted per rejection/);
   });
 
   it('tracks active chat turns per user+session and isolates explicit cancellation', () => {
@@ -209,5 +442,67 @@ describe('Pure Orchestrator E2E & Turn Registry', () => {
 
     regA.unregister();
     regB.unregister();
+  });
+
+  it('does not mark fallback_used when provider returns a versioned primary model name', async () => {
+    const { ports } = createScriptedE2EPorts([
+      {
+        content: 'Versioned model response.',
+        responseModelName: 'gpt-4o-2024-08-06',
+      },
+    ]);
+
+    const events: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_versioned_model',
+        model: 'openai/gpt-4o',
+        fallback_models: ['google/gemini-2.0-flash-001'],
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      'alice',
+      undefined,
+      ports
+    )) {
+      events.push(ev);
+    }
+
+    const usageEv = events.find((e) => e.step === 'usage');
+    assert.ok(usageEv?.usage);
+    assert.equal(usageEv.usage.model, 'gpt-4o-2024-08-06');
+    assert.equal(usageEv.usage.fallback_used, false);
+  });
+
+  it('emits abort status and done cleanly on mid-stream cancellation without persisting partial assistant turn', async () => {
+    const controller = new AbortController();
+    const { ports, persistedMessages } = createScriptedE2EPorts([
+      {
+        content: 'Partial chunk before abort.',
+      },
+    ]);
+
+    const events: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_abort_midstream',
+        messages: [{ role: 'user', content: 'Start long reply' }],
+      },
+      'alice',
+      controller.signal,
+      ports
+    )) {
+      events.push(ev);
+      if (ev.step === 'lg_message' || ev.step === 'answer') {
+        controller.abort();
+      }
+    }
+
+    assert.ok(
+      events.some((e) => e.step === 'status' && e.message === 'Stopped by client request.')
+    );
+    assert.equal(events[events.length - 1]?.step, 'done');
+    // Only incoming user message is persisted; aborted assistant turn is skipped.
+    assert.equal(persistedMessages.length, 1);
+    assert.equal(persistedMessages[0].role, 'user');
   });
 });

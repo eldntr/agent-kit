@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getDefaultModelId } from '@/infra/llm-providers/openai-client';
+import { getDefaultModelId } from '@/infra/llm-providers/langchain-model-factory';
 import { resolveRequestAuth } from '@/server/http/auth';
 import { ModelRepository, type SaveModelInput } from '@/infra/db/catalog-repo';
 import { AppError, withApiHandler } from '@/server/http/api-handler';

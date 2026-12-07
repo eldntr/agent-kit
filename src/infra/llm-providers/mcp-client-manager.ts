@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ToolAnnotationsHint } from '../../shared';
 import { appConfig } from '../config/env';
 import { MCPServerRepository } from '../db/catalog-repo';
-import { logger } from '../observability/logger';
+import { logger } from '../logger';
 import { assertSafeOutboundUrl } from '../security/ssrf';
 
 export interface MCPToolEntry {

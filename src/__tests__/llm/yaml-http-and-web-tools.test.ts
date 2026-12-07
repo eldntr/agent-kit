@@ -9,7 +9,12 @@ import {
   registerToolProvider,
   unregisterToolProvider,
 } from '../../agent/tools';
-import { buildDeclarativeHttpTools } from '../../agent/tools/http-service-tools';
+import {
+  buildDeclarativeHttpTools,
+  buildHttpRequest,
+  readBoundedResponseText,
+  shapeHttpResponse,
+} from '../../agent/tools/http-service-tools';
 import { buildWebTools, extractReadableTextFromHtml } from '../../agent/tools/web-tools';
 import {
   clearAppManifestCache,
@@ -17,7 +22,7 @@ import {
   loadBuiltInToolsConfig,
 } from '../../infra/config/app-manifest';
 import { assertSafeOutboundUrl } from '../../infra/security/ssrf';
-import { createDefaultAgentRuntimePorts } from '../../server/wiring/agent-runtime';
+import { createDefaultAgentRuntimePorts } from '../../server/agent-runtime';
 
 describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool registry', () => {
   afterEach(() => {
@@ -286,5 +291,89 @@ describe('Scalable YAML tools, declarative HTTP engine, web_fetch, and tool regi
     );
     assert.equal(batch.activeBatch.length, 2);
     assert.equal(batch.droppedCount, 1);
+  });
+
+  it('rejects path traversal parameters, bounds streaming reads against OOM, and shapes responses purely', async () => {
+    const runtimePorts = createDefaultAgentRuntimePorts();
+
+    // 1. Path traversal variants blocked in buildHttpRequest before fetch
+    for (const badId of ['..', '.', '../admin', '%2e%2e', 'a/b', 'bad\\seg']) {
+      const req = await buildHttpRequest(
+        'user_profile',
+        { url: 'https://93.184.216.34', method: 'GET', path: '/users/{{id}}/profile' },
+        { id: badId },
+        'https://93.184.216.34',
+        false,
+        runtimePorts.outboundGuard
+      );
+      assert.equal(req.ok, false);
+      if (!req.ok) {
+        assert.match(req.errorJson, /path traversal is not allowed/);
+      }
+    }
+
+    // Valid value encodes cleanly and sets default Content-Type only when absent (case-insensitive Headers)
+    const postReq = await buildHttpRequest(
+      'custom_post',
+      {
+        url: 'https://93.184.216.34',
+        method: 'POST',
+        path: '/items/{{id}}',
+        headers: { 'content-type': 'application/vnd.api+json' },
+        body: { id: '{{id}}' },
+      },
+      { id: 'item 1' },
+      'https://93.184.216.34',
+      true,
+      runtimePorts.outboundGuard
+    );
+    assert.equal(postReq.ok, true);
+    if (postReq.ok) {
+      assert.equal(postReq.url.pathname, '/items/item%201');
+      assert.equal(postReq.headers.get('content-type'), 'application/vnd.api+json');
+    }
+
+    // 2. Bounded stream reader stops before draining huge streams (anti-OOM)
+    let chunksPulled = 0;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(256 * 1024).fill(65)); // 256 KB of 'A' per pull
+        if (chunksPulled >= 10) controller.close();
+      },
+    });
+    const bounded = await readBoundedResponseText(new Response(hugeStream), 512 * 1024);
+    assert.equal(bounded.truncated, true);
+    assert.equal(bounded.text.length, 512 * 1024);
+    assert.ok(chunksPulled <= 3);
+
+    // 3. Pure shapeHttpResponse handles projection, limit_param, and response_path without fetch
+    const shaped = JSON.parse(
+      shapeHttpResponse(
+        JSON.stringify({
+          data: {
+            hits: [
+              { title: 'Alpha', snippet: 'One' },
+              { title: 'Beta', content: 'Two' },
+              { title: 'Gamma', content: 'Three' },
+            ],
+          },
+        }),
+        'application/json',
+        {
+          url: 'https://example.com',
+          method: 'GET',
+          response_path: 'data.hits',
+          limit_param: 'max',
+          pick_fields: { name: 'title', desc: 'content|snippet' },
+        },
+        { query: 'test', max: 2 }
+      )
+    );
+    assert.equal(shaped.query, 'test');
+    assert.deepEqual(shaped.hits, [
+      { name: 'Alpha', desc: 'One' },
+      { name: 'Beta', desc: 'Two' },
+    ]);
   });
 });

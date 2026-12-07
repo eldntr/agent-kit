@@ -49,14 +49,62 @@ export function matchesToolPattern(toolName: string, pattern: string): boolean {
   return new RegExp(`^${escaped}$`, 'i').test(cleanName);
 }
 
-function matchesAnyPattern(
+type PatternMatcher = (cleanName: string) => boolean;
+
+interface CompiledApprovalPolicy {
+  alwaysRequireMatchers: PatternMatcher[];
+  neverRequireMatchers: PatternMatcher[];
+  verbSet: Set<string>;
+  defaultForUnknownTools: boolean;
+}
+
+function compilePattern(pattern: string): PatternMatcher | null {
+  const cleanPattern = (pattern || '').trim().toLowerCase();
+  if (!cleanPattern) return null;
+  if (!cleanPattern.includes('*')) {
+    return (cleanName) => cleanName === cleanPattern;
+  }
+  const escaped = cleanPattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  const re = new RegExp(`^${escaped}$`, 'i');
+  return (cleanName) => re.test(cleanName);
+}
+
+function buildCompiledPolicy(policy?: Partial<ApprovalPolicyConfig>): CompiledApprovalPolicy {
+  const verbs =
+    policy?.sideEffectVerbs !== undefined ? policy.sideEffectVerbs : DEFAULT_SIDE_EFFECT_VERBS;
+  return {
+    alwaysRequireMatchers: (policy?.alwaysRequireTools ?? [])
+      .map(compilePattern)
+      .filter((fn): fn is PatternMatcher => fn !== null),
+    neverRequireMatchers: (policy?.neverRequireTools ?? [])
+      .map(compilePattern)
+      .filter((fn): fn is PatternMatcher => fn !== null),
+    verbSet: new Set(verbs.map((verb) => (verb || '').trim().toLowerCase()).filter(Boolean)),
+    defaultForUnknownTools: Boolean(
+      policy?.defaultForUnknownTools ?? DEFAULT_APPROVAL_POLICY.defaultForUnknownTools
+    ),
+  };
+}
+
+const DEFAULT_COMPILED_POLICY = buildCompiledPolicy();
+const compiledPolicyCache = new WeakMap<Partial<ApprovalPolicyConfig>, CompiledApprovalPolicy>();
+
+function getCompiledPolicy(policy?: Partial<ApprovalPolicyConfig>): CompiledApprovalPolicy {
+  if (!policy) return DEFAULT_COMPILED_POLICY;
+  let compiled = compiledPolicyCache.get(policy);
+  if (!compiled) {
+    compiled = buildCompiledPolicy(policy);
+    compiledPolicyCache.set(policy, compiled);
+  }
+  return compiled;
+}
+
+function matchesAnyCompiled(
   candidates: ReadonlyArray<string>,
-  patterns?: ReadonlyArray<string>
+  matchers: ReadonlyArray<PatternMatcher>
 ): boolean {
-  if (!patterns || patterns.length === 0) return false;
-  return candidates.some((candidate) =>
-    patterns.some((pattern) => matchesToolPattern(candidate, pattern))
-  );
+  if (matchers.length === 0) return false;
+  return candidates.some((candidate) => matchers.some((matcher) => matcher(candidate)));
 }
 
 /**
@@ -84,19 +132,22 @@ export function doesToolRequireApproval(params: {
   if (mode === 'off') return false;
   if (mode === 'all') return true;
 
+  const compiled = getCompiledPolicy(policy);
+  const candidates = [toolName, originalToolName]
+    .map((name) => (name || '').trim())
+    .filter(Boolean);
+  const lowerCandidates = candidates.map((name) => name.toLowerCase());
+
+  // Runtime/admin global blocklist (`alwaysRequireTools`) takes precedence over tool-level `requires_approval: false`.
+  if (matchesAnyCompiled(lowerCandidates, compiled.alwaysRequireMatchers)) {
+    return true;
+  }
+
   if (typeof explicitRequiresApproval === 'boolean') {
     return explicitRequiresApproval;
   }
 
-  const candidates = [toolName, originalToolName]
-    .map((name) => (name || '').trim())
-    .filter(Boolean);
-
-  if (matchesAnyPattern(candidates, policy?.alwaysRequireTools)) {
-    return true;
-  }
-
-  if (matchesAnyPattern(candidates, policy?.neverRequireTools)) {
+  if (matchesAnyCompiled(lowerCandidates, compiled.neverRequireMatchers)) {
     return false;
   }
 
@@ -108,18 +159,14 @@ export function doesToolRequireApproval(params: {
     return false;
   }
 
-  const verbs =
-    policy?.sideEffectVerbs !== undefined ? policy.sideEffectVerbs : DEFAULT_SIDE_EFFECT_VERBS;
-  const verbSet = new Set(verbs.map((verb) => (verb || '').trim().toLowerCase()).filter(Boolean));
-
-  if (verbSet.size > 0) {
+  if (compiled.verbSet.size > 0) {
     for (const candidate of candidates) {
       const tokens = tokenizeToolName(candidate);
-      if (tokens.some((token) => verbSet.has(token))) {
+      if (tokens.some((token) => compiled.verbSet.has(token))) {
         return true;
       }
     }
   }
 
-  return Boolean(policy?.defaultForUnknownTools ?? DEFAULT_APPROVAL_POLICY.defaultForUnknownTools);
+  return compiled.defaultForUnknownTools;
 }

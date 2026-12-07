@@ -1,214 +1,350 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type OpenAI from 'openai';
-import { BlockAccumulator } from '../../agent/orchestrator/block-accumulator';
-import { executeToolBatch } from '../../agent/orchestrator/tool-executor';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
+import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
+import { MemorySaver } from '@langchain/langgraph';
+import { streamAgentChat } from '../../agent/runtime';
 import { DEFAULT_AGENT_RUNTIME_CONFIG, type AgentRuntimePorts } from '../../agent/ports';
-import type { AgentToolDefinition } from '../../agent/tools';
+import { registerToolProvider, unregisterToolProvider } from '../../agent/tools';
 import type { AgentEvent } from '../../agent/types';
-import { createPendingApproval, resolvePendingApproval } from '../../infra/redis/approval-broker';
 
-const MOCK_EXECUTOR_PORTS: Pick<
-  AgentRuntimePorts,
-  'sessions' | 'artifacts' | 'mcp' | 'approval' | 'config'
-> = {
-  sessions: {
-    getSession: async () => null,
-    getMessages: async () => [],
-    ensureSession: async (sid) => ({ id: sid }),
-    updateSession: async () => {},
-    updateSessionTitle: async () => {},
-    addMessage: async (p) => p,
-    updateTodos: async (_sid, todos) => todos,
-    addMemoryItem: async (_sid, f) => [f],
-    removeMemoryItem: async () => [],
-  },
-  artifacts: {
-    publishSessionArtifact: async (p) => ({
-      kind: 'file',
-      name: p.filename,
-      url: `/api/v1/sessions/${p.sessionId}/files/${p.filename}`,
-    }),
-  },
-  mcp: {
-    getSystemTools: async () => [],
-    loadCustomTools: async () => [],
-    executeToolCall: async () => ({}),
-  },
-  approval: { createPendingApproval },
-  config: DEFAULT_AGENT_RUNTIME_CONFIG,
-};
+class ScriptedMiddlewareChatModel extends BaseChatModel {
+  private turnIdx = 0;
 
-async function collectEvents(
-  gen: AsyncGenerator<AgentEvent, void, unknown>
-): Promise<AgentEvent[]> {
-  const out: AgentEvent[] = [];
-  for await (const ev of gen) {
-    out.push(ev);
+  constructor(private readonly responses: AIMessage[]) {
+    super({});
   }
-  return out;
+
+  _llmType(): string {
+    return 'scripted-middleware';
+  }
+
+  bindTools(): this {
+    return this;
+  }
+
+  async _generate(_messages: BaseMessage[]): Promise<ChatResult> {
+    const idx = Math.min(this.turnIdx, this.responses.length - 1);
+    this.turnIdx += 1;
+    const msg = this.responses[idx] ?? new AIMessage('Done.');
+    return {
+      generations: [{ text: typeof msg.content === 'string' ? msg.content : '', message: msg }],
+    };
+  }
+
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    const res = await this._generate(messages);
+    const ai = res.generations[0].message as AIMessage;
+    yield new ChatGenerationChunk({
+      text: typeof ai.content === 'string' ? ai.content : '',
+      message: new AIMessageChunk({
+        content: ai.content,
+        tool_calls: ai.tool_calls,
+        tool_call_chunks: (ai.tool_calls || []).map((tc, i) => ({
+          name: tc.name,
+          args: JSON.stringify(tc.args || {}),
+          id: tc.id,
+          index: i,
+        })),
+      }),
+    });
+  }
 }
 
-describe('Orchestrator tool-executor integration', () => {
-  it('executes local tool when HITL approval is granted, progresses todos, and records observation', async () => {
-    let executedWith: Record<string, any> | null = null;
-    const localToolMap = new Map<string, AgentToolDefinition>([
+function createTestPorts(
+  responses: AIMessage[],
+  options?: {
+    sandboxImpl?: (code: string) => Promise<string>;
+    sharedSaver?: MemorySaver;
+  }
+): {
+  ports: AgentRuntimePorts;
+  saver: MemorySaver;
+} {
+  const saver = options?.sharedSaver ?? new MemorySaver();
+  const sharedModel = new ScriptedMiddlewareChatModel(responses);
+
+  const ports: AgentRuntimePorts = {
+    sessions: {
+      getSession: async (sid) => ({
+        id: sid,
+        user_id: 'alice',
+        title: 'Test',
+        todos: [{ id: '1', task: 'Compute answer', status: 'pending' }],
+      }),
+      getMessages: async () => [],
+      ensureSession: async (sid) => ({ id: sid, user_id: 'alice', title: 'Test' }),
+      updateSession: async () => {},
+      updateSessionTitle: async () => {},
+      addMessage: async (p) => p,
+      updateTodos: async (_sid, todos) => todos,
+      addMemoryItem: async (_sid, f) => [f],
+      removeMemoryItem: async () => [],
+    },
+    memories: {
+      saveMemory: async (p) => ({
+        id: 'm1',
+        user_id: p.userId,
+        content: p.content,
+        category: p.category || 'general',
+        tags: [],
+        created_at: '',
+        updated_at: '',
+      }),
+      listMemories: async () => [],
+      searchMemories: async () => [],
+      deleteMemory: async () => 0,
+    },
+    prompts: {
+      getPrompt: async () => 'You are a test agent.',
+    },
+    skills: {
+      getSkill: async () => null,
+      listSkills: async () => [],
+      matchSkillsForQuery: async () => [],
+    },
+    artifacts: {
+      publishSessionArtifact: async (p) => ({
+        kind: 'file',
+        name: p.filename,
+        url: `/api/v1/sessions/${p.sessionId}/files/${p.filename}`,
+      }),
+    },
+    llm: {
+      getDefaultModelId: () => 'test/model',
+      createChatModel: () => sharedModel,
+    },
+    mcp: {
+      getSystemTools: async () => [],
+      loadCustomTools: async () => [],
+      executeToolCall: async () => ({}),
+    },
+    checkpointer: {
+      getSaver: async () => saver,
+    },
+    sandbox: {
+      runCommand: async ({ code }) => ({
+        textOutput: options?.sandboxImpl
+          ? await options.sandboxImpl(code)
+          : JSON.stringify({ success: true, result: 42 }),
+        artifacts: [],
+      }),
+    },
+    services: {
+      getService: async () => null,
+    },
+    outboundGuard: {
+      assertSafeUrl: async (u) => new URL(u),
+    },
+    config: DEFAULT_AGENT_RUNTIME_CONFIG,
+  };
+
+  return { ports, saver };
+}
+
+describe('Idiomatic LangChain humanInTheLoopMiddleware & tool-envelope integration', () => {
+  it('pauses SSE cleanly on approval_required and executes tool when resumed with approve', async () => {
+    let executedCode: string | null = null;
+    const sharedSaver = new MemorySaver();
+
+    const { ports: turn1Ports } = createTestPorts(
       [
-        'run_python_sandbox',
-        {
-          name: 'run_python_sandbox',
-          description: 'Mock python tool',
-          parameters: {},
-          execute: async (args) => {
-            executedWith = args;
-            return JSON.stringify({ success: true, result: 42 });
-          },
-        },
+        new AIMessage({
+          content: '',
+          tool_calls: [{ id: 'call_1', name: 'run_python_sandbox', args: { code: 'print(42)' } }],
+        }),
+        new AIMessage({ content: 'The result is 42.' }),
       ],
-    ]);
-
-    const persistedTodoSnapshots: any[][] = [];
-    const accumulator = new BlockAccumulator();
-    accumulator.collectedTodos = [
-      { id: '1', task: 'Compute answer', status: 'pending' },
-      { id: '2', task: 'Summarize', status: 'pending' },
-    ];
-    const llmMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-
-    const events: AgentEvent[] = [];
-    const gen = executeToolBatch({
-      toolCalls: [{ id: 'call_1', name: 'run_python_sandbox', arguments: '{"code":"print(42)"}' }],
-      currentDomain: 'sandbox',
-      sessionId: 'sess_test_1',
-      effUserId: 'alice',
-      approvalMode: 'side_effects',
-      builtInToolOverrides: {},
-      localToolMap,
-      mcpToolMap: new Map(),
-      accumulator,
-      llmMessages,
-      ports: MOCK_EXECUTOR_PORTS,
-      persistTodos: async (_sid, todos) => {
-        persistedTodoSnapshots.push(todos.map((t) => ({ ...t })));
-      },
-    });
-
-    for await (const ev of gen) {
-      events.push(ev);
-      if (ev.step === 'approval_required' && ev.approval_id) {
-        const outcome = resolvePendingApproval({
-          approvalId: ev.approval_id,
-          userId: 'alice',
-          approved: true,
-          note: 'Approved by test',
-        });
-        assert.equal(outcome, 'resolved');
+      {
+        sharedSaver,
+        sandboxImpl: async (code) => {
+          executedCode = code;
+          return JSON.stringify({ success: true, result: 42 });
+        },
       }
+    );
+
+    const turn1Events: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_test_1',
+        approval_mode: 'side_effects',
+        messages: [{ role: 'user', content: 'Run python' }],
+      },
+      'alice',
+      undefined,
+      turn1Ports
+    )) {
+      turn1Events.push(ev);
     }
 
-    assert.deepEqual(executedWith, { code: 'print(42)' });
-    assert.ok(events.some((e) => e.step === 'action' && e.tool === 'run_python_sandbox'));
-    assert.ok(events.some((e) => e.step === 'approval_required'));
-    assert.ok(events.some((e) => e.step === 'approval_resolved' && e.approved === true));
-    assert.ok(events.some((e) => e.step === 'observation' && e.tool === 'run_python_sandbox'));
-    assert.equal(accumulator.collectedTodos[0].status, 'completed');
-    assert.ok(persistedTodoSnapshots.length >= 2);
-    assert.equal(llmMessages.length, 1);
-    assert.equal(llmMessages[0].role, 'tool');
+    const approval1 = turn1Events.find((e) => e.step === 'approval_required');
+    assert.equal(executedCode, null);
+    assert.ok(turn1Events.some((e) => e.step === 'action' && e.tool === 'run_python_sandbox'));
+    assert.ok(approval1 && approval1.step === 'approval_required');
+    assert.equal(turn1Events[turn1Events.length - 1].step, 'done');
+
+    const { ports: resumePorts } = createTestPorts(
+      [new AIMessage({ content: 'The result is 42.' })],
+      {
+        sharedSaver,
+        sandboxImpl: async (code) => {
+          executedCode = code;
+          return JSON.stringify({ success: true, result: 42 });
+        },
+      }
+    );
+
+    const resumeEvents: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_test_1',
+        approval_mode: 'side_effects',
+        messages: [],
+        resume: {
+          approval_id: approval1.approval_id,
+          tool: approval1.tool,
+          approved: true,
+          note: 'Approved by test',
+        },
+      },
+      'alice',
+      undefined,
+      resumePorts
+    )) {
+      resumeEvents.push(ev);
+    }
+
+    assert.equal(executedCode, 'print(42)');
+    assert.ok(resumeEvents.some((e) => e.step === 'approval_resolved' && e.approved === true));
+    assert.ok(
+      resumeEvents.some((e) => e.step === 'observation' && e.tool === 'run_python_sandbox')
+    );
+    assert.ok(resumeEvents.some((e) => e.step === 'answer' && e.delta?.includes('42')));
   });
 
-  it('short-circuits tool execution with rejected_by_user when HITL approval is denied', async () => {
+  it('short-circuits tool execution with rejected_by_user when HITL resume decision is reject', async () => {
     let executed = false;
-    const localToolMap = new Map<string, AgentToolDefinition>([
+    const sharedSaver = new MemorySaver();
+
+    const { ports: turn1Ports } = createTestPorts(
       [
-        'run_linux_sandbox',
-        {
-          name: 'run_linux_sandbox',
-          description: 'Mock bash tool',
-          parameters: {},
-          execute: async () => {
-            executed = true;
-            return 'should not run';
-          },
-        },
+        new AIMessage({
+          content: '',
+          tool_calls: [{ id: 'call_2', name: 'run_linux_sandbox', args: { command: 'rm -rf /' } }],
+        }),
+        new AIMessage({ content: 'Command was blocked by user.' }),
       ],
-    ]);
+      {
+        sharedSaver,
+        sandboxImpl: async () => {
+          executed = true;
+          return 'should not run';
+        },
+      }
+    );
 
-    const accumulator = new BlockAccumulator();
-    const llmMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-    const events: AgentEvent[] = [];
+    const turn1Events: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_test_2',
+        approval_mode: 'side_effects',
+        messages: [{ role: 'user', content: 'Run bash' }],
+      },
+      'alice',
+      undefined,
+      turn1Ports
+    )) {
+      turn1Events.push(ev);
+    }
 
-    const gen = executeToolBatch({
-      toolCalls: [{ id: 'call_2', name: 'run_linux_sandbox', arguments: '{"command":"rm -rf /"}' }],
-      currentDomain: 'sandbox',
-      sessionId: 'sess_test_2',
-      effUserId: 'bob',
-      approvalMode: 'side_effects',
-      builtInToolOverrides: {},
-      localToolMap,
-      mcpToolMap: new Map(),
-      accumulator,
-      llmMessages,
-      ports: MOCK_EXECUTOR_PORTS,
-    });
+    const approval2 = turn1Events.find((e) => e.step === 'approval_required');
+    assert.ok(approval2 && approval2.step === 'approval_required');
 
-    for await (const ev of gen) {
-      events.push(ev);
-      if (ev.step === 'approval_required' && ev.approval_id) {
-        resolvePendingApproval({
-          approvalId: ev.approval_id,
-          userId: 'bob',
+    const { ports: resumePorts } = createTestPorts(
+      [new AIMessage({ content: 'Command was blocked by user.' })],
+      {
+        sharedSaver,
+        sandboxImpl: async () => {
+          executed = true;
+          return 'should not run';
+        },
+      }
+    );
+
+    const resumeEvents: AgentEvent[] = [];
+    for await (const ev of streamAgentChat(
+      {
+        session_id: 'sess_test_2',
+        approval_mode: 'side_effects',
+        messages: [],
+        resume: {
+          approval_id: approval2.approval_id,
+          tool: approval2.tool,
           approved: false,
           note: 'Blocked unsafe command',
-        });
-      }
+        },
+      },
+      'alice',
+      undefined,
+      resumePorts
+    )) {
+      resumeEvents.push(ev);
     }
 
     assert.equal(executed, false);
-    const obs = events.find((e) => e.step === 'observation');
+    const obs = resumeEvents.find((e) => e.step === 'observation');
     assert.ok(obs);
     assert.ok(JSON.stringify(obs.output).includes('rejected_by_user'));
   });
 
   it('dispatches read-only local tools without HITL prompt when approvalMode is side_effects', async () => {
-    const localToolMap = new Map<string, AgentToolDefinition>([
-      [
-        'serp_search',
-        {
-          name: 'serp_search',
-          description: 'Search',
-          parameters: {},
-          execute: async ({ query }) => JSON.stringify({ query, results: [] }),
-        },
-      ],
+    registerToolProvider('readonly_mock', () => [
+      {
+        name: 'catalog_search',
+        domain: 'search',
+        requiresApproval: false,
+        description: 'Search catalog',
+        parameters: { type: 'object', properties: { query: { type: 'string' } } },
+        execute: async ({ query }) => JSON.stringify({ query, results: [] }),
+      },
     ]);
 
-    const accumulator = new BlockAccumulator();
-    const llmMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-    const events = await collectEvents(
-      executeToolBatch({
-        toolCalls: [{ id: 'call_3', name: 'serp_search', arguments: '{"query":"next.js"}' }],
-        currentDomain: 'search',
-        effUserId: 'default',
-        approvalMode: 'side_effects',
-        builtInToolOverrides: {},
-        localToolMap,
-        mcpToolMap: new Map(),
-        accumulator,
-        llmMessages,
-        ports: MOCK_EXECUTOR_PORTS,
-      })
-    );
+    try {
+      const { ports } = createTestPorts([
+        new AIMessage({
+          content: '',
+          tool_calls: [{ id: 'call_3', name: 'catalog_search', args: { query: 'next.js' } }],
+        }),
+        new AIMessage({ content: 'No results.' }),
+      ]);
 
-    assert.equal(
-      events.some((e) => e.step === 'approval_required'),
-      false
-    );
-    assert.equal(
-      events.some((e) => e.step === 'observation' && e.tool === 'serp_search'),
-      true
-    );
-    assert.equal(accumulator.collectedTraces.length, 1);
-    assert.equal(accumulator.collectedTraces[0].status, 'done');
+      const events: AgentEvent[] = [];
+      for await (const ev of streamAgentChat(
+        {
+          session_id: 'sess_test_3',
+          approval_mode: 'side_effects',
+          messages: [{ role: 'user', content: 'Search next.js' }],
+        },
+        'alice',
+        undefined,
+        ports
+      )) {
+        events.push(ev);
+      }
+
+      assert.equal(
+        events.some((e) => e.step === 'approval_required'),
+        false
+      );
+      assert.equal(
+        events.some((e) => e.step === 'observation' && e.tool === 'catalog_search'),
+        true
+      );
+      assert.ok(events.some((e) => e.step === 'answer' && e.delta?.includes('No results')));
+    } finally {
+      unregisterToolProvider('readonly_mock');
+    }
   });
 });

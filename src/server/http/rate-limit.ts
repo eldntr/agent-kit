@@ -49,7 +49,6 @@ export function resolveRateLimitTier(pathname: string, method: string): RateLimi
     upperMethod === 'POST' &&
     (pathname === '/api/v1/chat/stream' ||
       pathname === '/api/v1/models/verify' ||
-      (pathname.startsWith('/api/v1/sessions/') && pathname.endsWith('/compact')) ||
       (pathname.startsWith('/api/v1/automations/') && pathname.endsWith('/trigger')))
   ) {
     return RATE_LIMIT_TIERS.execution;

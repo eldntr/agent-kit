@@ -12,6 +12,7 @@ export interface AppBrandingConfig {
   readonly sandboxLabel: string;
   readonly chartAlt: string;
   readonly storagePrefix: string;
+  readonly suggestedPrompts: ReadonlyArray<string>;
 }
 
 export const DEFAULT_APP_BRANDING: AppBrandingConfig = {
@@ -30,6 +31,12 @@ export const DEFAULT_APP_BRANDING: AppBrandingConfig = {
   sandboxLabel: 'Python Sandbox',
   chartAlt: 'Analysis Chart',
   storagePrefix: 'decision_agent',
+  suggestedPrompts: [
+    'Summarize the available tools and skills in this workspace.',
+    'Analyze a dataset or CSV file in Python and visualize key trends.',
+    'Break down a complex decision with pros, cons, and risk checks.',
+    'Draft a step-by-step execution plan for my next task.',
+  ],
 };
 
 /**

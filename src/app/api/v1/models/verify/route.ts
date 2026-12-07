@@ -1,8 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { createOpenAIClient } from '@/infra/llm-providers/openai-client';
-import { resolveRequestAuth } from '@/server/http/auth';
 import { appConfig } from '@/infra/config/env';
+import {
+  resolveLlmProvider,
+  verifyModelWithLangChain,
+} from '@/infra/llm-providers/langchain-model-factory';
 import { AppError, withApiHandler } from '@/server/http/api-handler';
+import { resolveRequestAuth } from '@/server/http/auth';
 import { parseJsonBody, verifyModelSchema } from '@/server/http/validation';
 
 function sanitizeErrorMessage(raw: string): string {
@@ -38,51 +41,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const provider = 'openrouter' as const;
+    const { provider } = resolveLlmProvider(cleanModel);
+    const hasProviderKey =
+      provider === 'openai'
+        ? Boolean(appConfig.llm.openaiApiKey || appConfig.llm.openrouterApiKey)
+        : Boolean(appConfig.llm.openrouterApiKey);
 
-    if (!appConfig.llm.openrouterApiKey) {
+    if (!hasProviderKey) {
       return NextResponse.json({
         status: 'error',
         model: cleanModel,
         provider,
         latency_ms: 0,
-        message: 'OPENROUTER_API_KEY is not configured on the server.',
+        message: `${
+          provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'
+        } is not configured on the server.`,
       });
     }
 
     try {
-      const { client } = createOpenAIClient();
-      const completion = await client.chat.completions.create(
-        {
-          model: cleanModel,
-          messages: [{ role: 'user', content: 'Reply with OK.' }],
-          max_tokens: 64,
-          temperature: 0,
-        },
-        { timeout: appConfig.llm.verifyTimeoutMs }
-      );
-
-      const latencyMs = Date.now() - startTime;
-      const msg = completion.choices?.[0]?.message as
-        | { content?: unknown; reasoning_content?: unknown; reasoning?: unknown }
-        | undefined;
-      const rawContent =
-        typeof msg?.content === 'string' && msg.content.trim()
-          ? msg.content
-          : typeof msg?.reasoning_content === 'string' && msg.reasoning_content.trim()
-            ? msg.reasoning_content
-            : typeof msg?.reasoning === 'string'
-              ? msg.reasoning
-              : '';
-      const replyPreview = rawContent.trim().slice(0, 80);
-
+      const result = await verifyModelWithLangChain(cleanModel, appConfig.llm.verifyTimeoutMs);
       return NextResponse.json({
         status: 'online',
         model: cleanModel,
-        provider,
-        latency_ms: latencyMs,
-        reply_preview: replyPreview,
-        message: `Verified (${provider}) in ${latencyMs}ms`,
+        provider: result.provider,
+        latency_ms: result.latencyMs,
+        reply_preview: result.replyPreview,
+        message: `Verified (${result.provider}) in ${result.latencyMs}ms`,
       });
     } catch (err: unknown) {
       const latencyMs = Date.now() - startTime;

@@ -14,8 +14,14 @@ app:
   sandbox_label: "Grader Sandbox"
   chart_alt: "Grader Analysis Chart"
   storage_prefix: "${APP_STORAGE_PREFIX:-decision_agent}"
+  suggested_prompts:
+    - "Summarize the available MCP tools and SOP skills in this workspace."
+    - "Run a quick quantitative analysis and plot a chart in the sandbox."
+    - "Evaluate a decision with structured risk checks and clear trade-offs."
+    - "Create a step-by-step execution plan for a multi-stage task."
 
 llm:
+  provider: "${LLM_PROVIDER:-openrouter}"
   base_url: "${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}"
   default_model: "${OPENROUTER_MODEL:-deepseek/deepseek-chat}"
   fallback_models:
@@ -41,6 +47,9 @@ agent:
   max_context_tokens: 24000
   compact_keep_recent: 8
   max_iterations: 25
+  subagent_max_iterations: 8
+  subagent_max_depth: 1
+  max_temperature: 1.5
   default_temperature: 0.3
   default_approval_mode: "side_effects"
 
@@ -78,3 +87,8 @@ approval:
     - cancel
     - close
     - revoke
+
+observability:
+  langsmith_tracing: "${LANGSMITH_TRACING:-false}"
+  langsmith_project: "${LANGSMITH_PROJECT:-agent-kit}"
+  langsmith_endpoint: "${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}"

@@ -1,16 +1,69 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type OpenAI from 'openai';
-import { BlockAccumulator } from '../../agent/orchestrator/block-accumulator';
-import { buildSystemPromptSection } from '../../agent/context/prompt-builder';
-import { executeToolBatch } from '../../agent/orchestrator/tool-executor';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
+import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
+import { MemorySaver } from '@langchain/langgraph';
+import { createAgent } from 'langchain';
+import {
+  assembleLangChainMessages,
+  buildSystemPromptSection,
+} from '../../agent/runtime/prompt-builder';
+import { createRunTracker, createToolOutputMiddleware } from '../../agent/runtime/middleware';
 import { DEFAULT_AGENT_RUNTIME_CONFIG, type AgentRuntimePorts } from '../../agent/ports';
-import { isToolExecutionEnvelope, type AgentToolDefinition } from '../../agent/tools';
+import {
+  isToolExecutionEnvelope,
+  toLangChainTools,
+  type AgentToolDefinition,
+} from '../../agent/tools';
 import { buildMemoryTools } from '../../agent/tools/memory-tools';
 import { buildTodoTools } from '../../agent/tools/todo-tools';
 import type { AgentEvent } from '../../agent/types';
 
-function createInMemoryPorts(): {
+class ScriptedPortsChatModel extends BaseChatModel {
+  private turnIdx = 0;
+
+  constructor(private readonly responses: AIMessage[]) {
+    super({});
+  }
+
+  _llmType(): string {
+    return 'scripted-ports';
+  }
+
+  bindTools(): this {
+    return this;
+  }
+
+  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
+    const idx = Math.min(this.turnIdx, this.responses.length - 1);
+    this.turnIdx += 1;
+    const msg = this.responses[idx] ?? new AIMessage(`Handled ${messages.length} msgs`);
+    return {
+      generations: [{ text: typeof msg.content === 'string' ? msg.content : '', message: msg }],
+    };
+  }
+
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    const res = await this._generate(messages);
+    const ai = res.generations[0].message as AIMessage;
+    yield new ChatGenerationChunk({
+      text: typeof ai.content === 'string' ? ai.content : '',
+      message: new AIMessageChunk({
+        content: ai.content,
+        tool_calls: ai.tool_calls,
+        tool_call_chunks: (ai.tool_calls || []).map((tc, i) => ({
+          name: tc.name,
+          args: JSON.stringify(tc.args || {}),
+          id: tc.id,
+          index: i,
+        })),
+      }),
+    });
+  }
+}
+
+function createInMemoryPorts(responses: AIMessage[] = []): {
   ports: AgentRuntimePorts;
   savedTodos: any[][];
   sessionMemory: string[];
@@ -88,20 +141,15 @@ function createInMemoryPorts(): {
     },
     llm: {
       getDefaultModelId: () => 'test/model',
-      streamCompletion: async () => {
-        throw new Error('Unused in unit test');
-      },
+      createChatModel: () => new ScriptedPortsChatModel(responses),
     },
     mcp: {
       getSystemTools: async () => [],
       loadCustomTools: async () => [],
       executeToolCall: async () => ({}),
     },
-    approval: {
-      createPendingApproval: () => ({
-        approvalId: 'apr_test',
-        promise: Promise.resolve({ approved: true }),
-      }),
+    checkpointer: {
+      getSaver: async () => new MemorySaver(),
     },
     sandbox: {
       runCommand: async () => ({ textOutput: 'ok', artifacts: [] }),
@@ -122,53 +170,107 @@ describe('Orchestrator DI Ports & ToolExecutionEnvelope', () => {
   it('builds system prompt section completely in-memory without touching MongoDB', async () => {
     const { ports } = createInMemoryPorts();
     const res = await buildSystemPromptSection({
+      customRules: 'Always answer in Indonesian.',
       sessionMemory: ['Current ticket is #42'],
       userId: 'alice',
-      attachmentContextNote: '',
+      attachmentContextNote: 'report.csv uploaded',
+      extraContext: 'Automation trigger context',
       latestUserText: 'please run @deep_research',
       ports,
     });
 
     assert.equal(res.basePrompt, 'You are an injected test assistant.');
     assert.equal(res.hasMatchedSkills, true);
-    assert.ok(res.contextBlocks.some((b) => b.includes('Prefers concise markdown tables')));
     assert.ok(
-      res.contextBlocks.some((b) => b.includes('DEEP RESEARCH') || b.includes('deep_research'))
+      res.contextBlocks.some((b) => b.includes('<user_rules>') && b.includes('Indonesian'))
     );
+    assert.ok(res.contextBlocks.some((b) => b.includes('<session_memory>') && b.includes('#42')));
+    assert.ok(
+      res.contextBlocks.some(
+        (b) => b.includes('<long_term_memory>') && b.includes('Prefers concise markdown tables')
+      )
+    );
+    assert.ok(
+      res.contextBlocks.some((b) => b.includes('<attachments>') && b.includes('report.csv'))
+    );
+    assert.ok(
+      res.contextBlocks.some(
+        (b) => b.includes('<extra_context>') && b.includes('Automation trigger context')
+      )
+    );
+    assert.ok(
+      res.contextBlocks.some(
+        (b) =>
+          b.includes('<active_skills>') &&
+          (b.includes('DEEP RESEARCH') || b.includes('deep_research'))
+      )
+    );
+    assert.equal(
+      res.contextBlocks.some((b) => b.includes('INTERLEAVED REASONING')),
+      false
+    );
+
+    const assembled = assembleLangChainMessages({
+      basePrompt: res.basePrompt,
+      contextBlocks: res.contextBlocks,
+      history: [
+        { role: 'assistant', content: 'Previous reply' },
+        { role: 'user', content: 'Inspect chart' },
+      ],
+      imageDataUrls: ['data:image/png;base64,AAAA'],
+    });
+
+    assert.ok(assembled.systemPrompt.startsWith('You are an injected test assistant.'));
+    assert.equal(assembled.messages.length, 2);
+    assert.equal(assembled.messages[0].getType(), 'ai');
+    assert.equal(assembled.messages[1].getType(), 'human');
+    assert.ok(Array.isArray(assembled.messages[1].content));
   });
 
-  it('returns typed ToolExecutionEnvelope from todo/memory tools and unwraps cleanly in executeToolBatch', async () => {
-    const { ports, savedTodos } = createInMemoryPorts();
+  it('returns typed ToolExecutionEnvelope from todo/memory tools and unwraps cleanly via LangChain middleware', async () => {
+    const scriptedResponses = [
+      new AIMessage({
+        content: '',
+        tool_calls: [
+          {
+            id: 'c1',
+            name: 'remember_in_session',
+            args: { fact: 'Target SLA is 99.9%' },
+          },
+          {
+            id: 'c2',
+            name: 'chart_tool',
+            args: {},
+          },
+        ],
+      }),
+      new AIMessage({ content: 'All done.' }),
+    ];
+
+    const { ports, savedTodos } = createInMemoryPorts(scriptedResponses);
     const todoTools = buildTodoTools({ sessionId: 'sess_di_1', userId: 'alice', depth: 0 }, ports);
     const memoryTools = buildMemoryTools(
       { sessionId: 'sess_di_1', userId: 'alice', depth: 0 },
       ports
     );
 
-    const localToolMap = new Map<string, AgentToolDefinition>([
-      ...todoTools.map((t) => [t.name, t] as const),
-      ...memoryTools.map((t) => [t.name, t] as const),
-      [
-        'chart_tool',
-        {
-          name: 'chart_tool',
-          description: 'Returns envelope with chart artifact',
-          parameters: {},
-          execute: async () => ({
-            __envelope: true,
-            llmText: 'Rendered chart successfully.',
-            artifacts: [
-              {
-                kind: 'chart' as const,
-                name: 'perf.png',
-                url: '/api/v1/sessions/sess_di_1/files/perf.png',
-                mimeType: 'image/png',
-              },
-            ],
-          }),
-        },
-      ],
-    ]);
+    const chartTool: AgentToolDefinition = {
+      name: 'chart_tool',
+      description: 'Returns envelope with chart artifact',
+      parameters: { type: 'object', properties: {} },
+      execute: async () => ({
+        __envelope: true,
+        llmText: 'Rendered chart successfully.',
+        artifacts: [
+          {
+            kind: 'chart' as const,
+            name: 'perf.png',
+            url: '/api/v1/sessions/sess_di_1/files/perf.png',
+            mimeType: 'image/png',
+          },
+        ],
+      }),
+    };
 
     const directResult = await todoTools[0].execute({
       action: 'set',
@@ -177,40 +279,33 @@ describe('Orchestrator DI Ports & ToolExecutionEnvelope', () => {
     assert.equal(isToolExecutionEnvelope(directResult), true);
     assert.equal(savedTodos.length, 1);
 
-    const accumulator = new BlockAccumulator();
-    const llmMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-    const events: AgentEvent[] = [];
-
-    for await (const ev of executeToolBatch({
-      toolCalls: [
-        {
-          id: 'c1',
-          name: 'remember_in_session',
-          arguments: '{"fact":"Target SLA is 99.9%"}',
-        },
-        {
-          id: 'c2',
-          name: 'chart_tool',
-          arguments: '{}',
-        },
-      ],
-      currentDomain: 'memory',
-      sessionId: 'sess_di_1',
-      effUserId: 'alice',
-      approvalMode: 'off',
-      builtInToolOverrides: {},
-      localToolMap,
-      mcpToolMap: new Map(),
-      accumulator,
-      llmMessages,
+    const tracker = createRunTracker('test/model');
+    const { tools } = toLangChainTools({
+      localTools: [...todoTools, ...memoryTools, chartTool],
+      mcpTools: [],
       ports,
-    })) {
-      events.push(ev);
-    }
+    });
 
+    const model = ports.llm.createChatModel({ model: 'test/model' });
+    const agent = createAgent({
+      model,
+      tools,
+      middleware: [
+        createToolOutputMiddleware({
+          sessionId: 'sess_di_1',
+          effUserId: 'alice',
+          ports,
+          tracker,
+        }),
+      ],
+    });
+
+    await agent.invoke({ messages: [{ role: 'user', content: 'Save memory and render chart' }] });
+
+    const events: AgentEvent[] = [...tracker.eventQueue];
     assert.ok(events.some((e) => e.step === 'memory' && e.memory?.includes('Target SLA is 99.9%')));
     assert.ok(events.some((e) => e.step === 'artifact' && e.artifacts?.[0]?.name === 'perf.png'));
-    assert.equal(accumulator.collectedArtifacts.length, 1);
-    assert.equal(accumulator.collectedArtifacts[0].kind, 'chart');
+    assert.equal(tracker.artifacts.length, 1);
+    assert.equal(tracker.artifacts[0].kind, 'chart');
   });
 });

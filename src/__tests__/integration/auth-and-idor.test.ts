@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { NextRequest } from 'next/server';
-import { isToolAllowed } from '../../agent/orchestrator/orchestrator';
+import { isToolAllowed } from '../../agent/runtime/stream-chat';
 import { hasApiKeyScope, resolveRequestAuth, signSessionToken } from '../../server/http/auth';
 import { appConfig, loadConfig } from '../../infra/config/env';
 import { closeDb } from '../../infra/db/connection';

@@ -1,4 +1,4 @@
-import { TtlCache } from '../../cache/ttl-cache';
+import { TtlCache } from '../../ttl-cache';
 import { getDb, utcNowIso } from '../connection';
 import { seedPrompts } from '../seed';
 

@@ -1,35 +1,80 @@
-/* Agent Kit Developer Terminal Design System (Zinc Monochrome + Semantic Status) */
-@import '../client/ui/tokens.css';
+/* Agent Kit Developer Terminal Design System (Tailwind CSS v4 + Zinc Monochrome) */
+@import "tailwindcss";
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+:root {
+  /* Surfaces */
+  --bg-canvas: #09090b;
+  --bg-surface: #111114;
+  --bg-elevated: #18181b;
+  --bg-hover: #27272a;
+  --bg-active: #27272a;
+
+  /* Borders */
+  --border-subtle: #1f1f23;
+  --border-default: #27272a;
+  --border-strong: #3f3f46;
+
+  /* Text */
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-faint: #52525b;
+
+  /* Primary CTA */
+  --cta-bg: #f4f4f5;
+  --cta-bg-hover: #ffffff;
+  --cta-text: #09090b;
+
+  /* Semantic Status Accents */
+  --accent-emerald: #10b981;
+  --accent-emerald-text: #34d399;
+  --accent-emerald-bg: rgba(16, 185, 129, 0.1);
+  --accent-emerald-border: rgba(16, 185, 129, 0.3);
+
+  --accent-amber: #f59e0b;
+  --accent-amber-text: #fbbf24;
+  --accent-amber-bg: rgba(245, 158, 11, 0.1);
+  --accent-amber-border: rgba(245, 158, 11, 0.3);
+
+  --accent-rose: #f43f5e;
+  --accent-rose-text: #fb7185;
+  --accent-rose-bg: rgba(244, 63, 94, 0.1);
+  --accent-rose-border: rgba(244, 63, 94, 0.3);
+
+  --accent-info-text: #38bdf8;
+  --accent-info-bg: rgba(56, 189, 248, 0.08);
+  --accent-info-border: rgba(56, 189, 248, 0.25);
+
+  /* Fonts */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-html {
-  height: 100%;
-  width: 100%;
-  max-width: 100%;
-  overflow: hidden;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
+@layer base {
+  html {
+    height: 100%;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  width: 100%;
-  max-width: 100%;
-  height: 100dvh;
-  min-height: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
-  -webkit-tap-highlight-color: transparent;
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  -webkit-font-smoothing: antialiased;
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+  }
 }
 
 /* Crisp 4px developer scrollbars */
@@ -115,7 +160,7 @@ body {
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   padding: 0.1rem 0.35rem;
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   font-size: 0.82em;
   color: var(--text-primary);
 }
@@ -123,10 +168,17 @@ body {
 .agent-prose pre {
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  border-radius: 8px;
   padding: 0.85rem 1rem;
   overflow-x: auto;
   margin: 0.8rem 0;
+}
+
+.agent-prose .agent-code-block pre {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  margin: 0;
 }
 
 .agent-prose pre code {
@@ -135,6 +187,63 @@ body {
   padding: 0;
   color: var(--text-primary);
   font-size: 0.8rem;
+}
+
+/* Highlight.js Zinc Dark Syntax Theme */
+.hljs {
+  color: #e4e4e7;
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: #71717a;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst {
+  color: #f472b6;
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: #fbbf24;
+}
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp {
+  color: #34d399;
+}
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-function {
+  color: #38bdf8;
+}
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-built_in {
+  color: #a78bfa;
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property {
+  color: #93c5fd;
+}
+.hljs-meta,
+.hljs-tag {
+  color: #a1a1aa;
+}
+.hljs-addition {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.12);
+}
+.hljs-deletion {
+  color: #fb7185;
+  background: rgba(244, 63, 94, 0.12);
 }
 
 .agent-prose blockquote {
@@ -147,7 +256,7 @@ body {
 .agent-prose img {
   max-width: 100%;
   height: auto;
-  border-radius: var(--radius-lg);
+  border-radius: 8px;
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   margin: 0.85rem 0;
@@ -161,7 +270,7 @@ body {
   -webkit-overflow-scrolling: touch;
   margin: 0.8rem 0;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: var(--bg-surface);
 }
 
@@ -197,19 +306,6 @@ body {
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.03em;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-spin {
-  animation: spin 1s linear infinite;
 }
 
 @media (max-width: 767px) {

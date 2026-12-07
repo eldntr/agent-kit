@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
-  serverExternalPackages: ['pyodide', 'mongodb', 'ioredis'],
+  serverExternalPackages: ['pyodide', 'mongodb', 'ioredis', 'pino'],
   reactStrictMode: true,
   async headers() {
     return [

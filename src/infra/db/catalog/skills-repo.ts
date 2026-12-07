@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { TtlCache } from '../../cache/ttl-cache';
+import { TtlCache } from '../../ttl-cache';
 import { getDb, utcNowIso } from '../connection';
 
 const skillsListCache = new TtlCache<SkillRecord[]>({ ttlMs: 45_000, maxEntries: 128 });

@@ -37,6 +37,12 @@ export interface ChatStreamPayload {
   max_iterations?: number;
   depth?: number;
   headless?: boolean;
+  resume?: {
+    approval_id?: string;
+    tool?: string;
+    approved: boolean;
+    note?: string;
+  };
 }
 
 export type AgentStepType =
@@ -51,6 +57,7 @@ export type AgentStepType =
   | 'status'
   | 'approval_required'
   | 'approval_resolved'
+  | 'lg_message'
   | 'usage'
   | 'done'
   | 'error';
@@ -72,6 +79,7 @@ export interface AgentEvent {
   artifacts?: ArtifactRef[];
   session_id?: string;
   title?: string;
+  lg_message?: [Record<string, unknown>, Record<string, unknown>];
   usage?: AgentUsageSummary;
   error?: string;
 }
@@ -83,22 +91,3 @@ export interface ToolTrace {
   output: any;
   status: 'running' | 'done' | 'error';
 }
-
-export interface ReasoningStepBlock {
-  type: 'reasoning_step';
-  id: string;
-  thought: string;
-  tools: ToolTrace[];
-  status: 'running' | 'done';
-}
-
-export interface TextBlock {
-  type: 'text';
-  content: string;
-}
-
-export interface TodoBlock {
-  type: 'todo';
-}
-
-export type AgentBlock = ReasoningStepBlock | TextBlock | TodoBlock | Record<string, any>;

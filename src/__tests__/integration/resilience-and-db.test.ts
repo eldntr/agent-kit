@@ -2,60 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MongoClient } from 'mongodb';
 import Redis from 'ioredis';
-import { createPendingApproval, resolvePendingApproval } from '../../infra/redis/approval-broker';
 import { withMcpTimeout } from '../../infra/llm-providers/mcp-client-manager';
 import {
   ALL_MIGRATIONS,
   rollbackLastMigration,
   runPendingMigrations,
 } from '../../infra/db/migrations';
-import { logger, runWithRequestContext } from '../../infra/observability/logger';
+import { logger, runWithRequestContext, setLogDestination } from '../../infra/logger';
 
-describe('Resilience: HITL caps, MCP timeout cleanup, structured logger & live DB/Redis', () => {
-  it('enforces per-user pending approval caps and cancels cleanly on AbortSignal', async () => {
-    const controller = new AbortController();
-    const { promise } = createPendingApproval({
-      userId: 'abort-tester',
-      sessionId: 'sess-abort',
-      tool: 'run_linux_sandbox',
-      input: { command: 'ls' },
-      signal: controller.signal,
-      timeoutMs: 10_000,
-    });
-    controller.abort();
-    const abortedDecision = await promise;
-    assert.equal(abortedDecision.approved, false);
-    assert.ok(abortedDecision.note?.includes('aborted'));
-
-    // Exceeding 20 pending approvals for one user must auto-reject without hanging
-    const cleanupIds: string[] = [];
-    for (let i = 0; i < 20; i += 1) {
-      const { approvalId } = createPendingApproval({
-        userId: 'cap-user',
-        sessionId: 'sess-cap',
-        tool: 'run_python_sandbox',
-        input: { i },
-        timeoutMs: 10_000,
-      });
-      cleanupIds.push(approvalId);
-    }
-
-    const overflow = createPendingApproval({
-      userId: 'cap-user',
-      sessionId: 'sess-cap',
-      tool: 'run_python_sandbox',
-      input: { i: 21 },
-      timeoutMs: 10_000,
-    });
-    const overflowDecision = await overflow.promise;
-    assert.equal(overflowDecision.approved, false);
-    assert.ok(overflowDecision.note?.includes('Too many pending'));
-
-    for (const id of cleanupIds) {
-      resolvePendingApproval({ approvalId: id, userId: 'cap-user', approved: false });
-    }
-  });
-
+describe('Resilience: MCP timeout cleanup, structured logger & live DB/Redis', () => {
   it('closes late-resolving MCP clients when withMcpTimeout triggers before connect resolves', async () => {
     let closedLate = false;
     await assert.rejects(
@@ -81,14 +36,18 @@ describe('Resilience: HITL caps, MCP timeout cleanup, structured logger & live D
 
   it('propagates request_id and user_id automatically via AsyncLocalStorage structured logger', () => {
     const captured: string[] = [];
-    const origLog = console.log;
-    console.log = (line?: unknown) => {
-      captured.push(String(line || ''));
-    };
+    setLogDestination({
+      write(line: string) {
+        captured.push(line);
+      },
+    });
 
     try {
       runWithRequestContext({ requestId: 'req-trace-999', userId: 'alice' }, () => {
-        logger.info('Audit trail test', { session_id: 'sess-1' });
+        logger.info('Audit trail test', {
+          session_id: 'sess-1',
+          apiKey: 'sk-secret-value',
+        });
       });
 
       assert.equal(captured.length, 1);
@@ -98,8 +57,9 @@ describe('Resilience: HITL caps, MCP timeout cleanup, structured logger & live D
       assert.equal(parsed.request_id, 'req-trace-999');
       assert.equal(parsed.user_id, 'alice');
       assert.equal(parsed.session_id, 'sess-1');
+      assert.equal(parsed.apiKey, '[REDACTED]');
     } finally {
-      console.log = origLog;
+      setLogDestination(undefined);
     }
   });
 
@@ -153,11 +113,14 @@ describe('Resilience: HITL caps, MCP timeout cleanup, structured logger & live D
       try {
         const db = client.db(dbName);
         const first = await runPendingMigrations(db, ALL_MIGRATIONS);
-        assert.deepEqual(first.applied, ['001_initial_indexes', '002_query_indexes']);
+        assert.deepEqual(
+          first.applied,
+          ALL_MIGRATIONS.map((m) => m.id)
+        );
         const second = await runPendingMigrations(db, ALL_MIGRATIONS);
         assert.deepEqual(second.applied, []);
         const rb = await rollbackLastMigration(db, ALL_MIGRATIONS);
-        assert.equal(rb.rolledBack, '002_query_indexes');
+        assert.equal(rb.rolledBack, ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]?.id);
         await db.dropDatabase();
       } finally {
         await client.close();

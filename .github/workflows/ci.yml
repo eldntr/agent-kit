@@ -6,10 +6,19 @@ on:
       - main
       - master
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       mongodb:
@@ -17,7 +26,7 @@ jobs:
         ports:
           - 27017:27017
         options: >-
-          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -56,6 +65,27 @@ jobs:
           MONGODB_TEST_URI: mongodb://127.0.0.1:27017
           REDIS_TEST_URL: redis://127.0.0.1:6379
         run: npm test
+
+      - name: Verify DB migrations CLI (up & rollback)
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017
+          MONGODB_DB: agent_kit_ci_migrate_cli
+        run: npm run db:migrate && npm run db:rollback
+
+      - name: Verify queue worker build
+        run: >-
+          rm -rf /tmp/agent-kit-worker-check &&
+          npx tsc --outDir /tmp/agent-kit-worker-check --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --strict --skipLibCheck src/server/workers/queue-worker.ts &&
+          rm -rf /tmp/agent-kit-worker-check
+
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-
 
       - name: Production build
         env:

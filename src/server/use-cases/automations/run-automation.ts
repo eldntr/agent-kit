@@ -1,5 +1,5 @@
 import type { ApprovalMode } from '../../../agent/policy/approval-policy';
-import { streamAgentChat } from '../../../agent/orchestrator';
+import { streamAgentChat } from '../../../agent/runtime';
 import type { AgentUsageSummary, ChatStreamPayload } from '../../../agent/types';
 import {
   AutomationRepository,
@@ -9,7 +9,7 @@ import {
 } from '../../../infra/db/automation-repo';
 import { ChatSessionRepository } from '../../../infra/db/chat-repo';
 import { isSafeIdentifier } from '../../../shared';
-import { createDefaultAgentRuntimePorts } from '../../wiring/agent-runtime';
+import { createDefaultAgentRuntimePorts } from '../../agent-runtime';
 import { resolveAutomationPlugins, runAutomationPostPlugins } from './plugins';
 
 export interface ExecuteAutomationParams {

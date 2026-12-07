@@ -78,6 +78,7 @@ describe('app-manifest YAML loader', () => {
           'app:',
           '  url: "https://custom.example.com///"',
           'llm:',
+          '  provider: "openai"',
           '  base_url: "https://gateway.local/v1/"',
           '  default_model: "anthropic/claude-sonnet-4"',
           '  verify_timeout_ms: -50',
@@ -105,11 +106,16 @@ describe('app-manifest YAML loader', () => {
           '    - "catalog_*"',
           '  side_effect_verbs: []',
           '  default_for_unknown_tools: true',
+          'observability:',
+          '  langsmith_tracing: true',
+          '  langsmith_project: "custom-ls-project"',
+          '  langsmith_endpoint: "https://eu.api.smith.langchain.com/"',
         ].join('\n')
       );
 
       const { app, defaults } = loadAppManifest(tmpDir, {});
       assert.equal(app.url, 'https://custom.example.com');
+      assert.equal(defaults.llm.provider, 'openai');
       assert.equal(defaults.llm.baseUrl, 'https://gateway.local/v1');
       assert.equal(defaults.llm.defaultModel, 'anthropic/claude-sonnet-4');
       assert.equal(defaults.llm.verifyTimeoutMs, DEFAULT_APP_RUNTIME_DEFAULTS.llm.verifyTimeoutMs);
@@ -133,8 +139,13 @@ describe('app-manifest YAML loader', () => {
       assert.deepEqual(defaults.approval.neverRequireTools, ['catalog_*']);
       assert.deepEqual(defaults.approval.sideEffectVerbs, []);
       assert.equal(defaults.approval.defaultForUnknownTools, true);
+      assert.equal(defaults.observability.langsmithTracing, true);
+      assert.equal(defaults.observability.langsmithProject, 'custom-ls-project');
+      assert.equal(defaults.observability.langsmithEndpoint, 'https://eu.api.smith.langchain.com');
 
       const repoManifest = loadAppManifest(getConfigDir(process.cwd(), {}), {});
+      assert.equal(repoManifest.defaults.llm.provider, 'openrouter');
+      assert.equal(repoManifest.defaults.observability.langsmithProject, 'agent-kit');
       assert.deepEqual(repoManifest.defaults.approval.alwaysRequireTools, []);
       assert.equal(repoManifest.defaults.approval.defaultForUnknownTools, false);
       assert.ok(repoManifest.defaults.approval.sideEffectVerbs.includes('create'));
