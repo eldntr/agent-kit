@@ -1,7 +1,7 @@
 import { isSafeIdentifier, sanitizeFilename } from '../../shared';
 import { appConfig } from '../config/env';
 import { ServicesRepository } from '../db/catalog-repo';
-import { logger } from '../observability/logger';
+import { logger } from '../logger';
 
 export type RemoteSandboxRuntime = 'bash' | 'python';
 

@@ -3,7 +3,7 @@ import { buildSessionAndBuiltinTools } from '@/agent/tools';
 import { getMcpServerStatus, getSystemMcpTools } from '@/infra/llm-providers/mcp-client-manager';
 import { AppError, withApiHandler } from '@/server/http/api-handler';
 import { resolveRequestAuth } from '@/server/http/auth';
-import { createDefaultAgentRuntimePorts } from '@/server/wiring/agent-runtime';
+import { createDefaultAgentRuntimePorts } from '@/server/agent-runtime';
 
 export async function GET(req: NextRequest) {
   return withApiHandler(req, async () => {

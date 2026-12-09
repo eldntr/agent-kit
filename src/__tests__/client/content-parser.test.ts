@@ -1,14 +1,25 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import {
-  buildChartPlacementPlan,
   extractChartsFromMessage,
   extractFilesFromMessage,
   parseContentSegments,
-} from '../../client/features/chat/content-parser';
-import type { ChatMessage, MessageBlock } from '../../shared';
+  splitThinkBlocks,
+  stabilizeStreamingMarkdown,
+} from '../../client/chat/content-parser';
+import { extractReasoningParts } from '../../shared';
 
 describe('content-parser', () => {
+  it('splits <think> blocks cleanly even while streaming an unclosed tag', () => {
+    const closed = splitThinkBlocks('<think>Step 1</think>\nFinal answer');
+    assert.equal(closed.thought, 'Step 1');
+    assert.equal(closed.answer, 'Final answer');
+
+    const open = splitThinkBlocks('<think>Still reasoning');
+    assert.equal(open.thought, 'Still reasoning');
+    assert.equal(open.answer, '');
+  });
+
   it('parses fenced JSON blocks alongside surrounding markdown text', () => {
     const input = [
       'Signal summary:',
@@ -29,29 +40,20 @@ describe('content-parser', () => {
   });
 
   it('extracts MongoDB-backed PNG chart URLs and legacy chart URLs without duplicating PNGs in files', () => {
-    const msg: ChatMessage = {
-      id: 'm1',
-      role: 'assistant',
-      content:
-        'Saved [FILE_SAVED: btc_klines.csv | /api/v1/sessions/s1/files/btc_klines.csv] and /api/v1/sessions/s1/files/report.csv?user_id=alice',
-      tools: [
-        {
-          tool: 'run_python_sandbox',
-          input: {},
-          output: [
-            '[CHART_GENERATED: /api/v1/sessions/s1/files/chart_1.png?user_id=alice]',
-            'Generated /charts/btc_levels.png and /charts/btc_levels.png',
-          ].join('\n'),
-          status: 'done',
-        },
-      ],
-    };
+    const content =
+      'Saved [FILE_SAVED: btc_klines.csv | /api/v1/sessions/s1/files/btc_klines.csv] and /api/v1/sessions/s1/files/report.csv?user_id=alice';
+    const toolOutputs = [
+      [
+        '[CHART_GENERATED: /api/v1/sessions/s1/files/chart_1.png?user_id=alice]',
+        'Generated /charts/btc_levels.png and /charts/btc_levels.png',
+      ].join('\n'),
+    ];
 
-    assert.deepEqual(extractChartsFromMessage(msg), [
+    assert.deepEqual(extractChartsFromMessage({ toolOutputs }), [
       '/api/v1/sessions/s1/files/chart_1.png?user_id=alice',
       '/charts/btc_levels.png',
     ]);
-    assert.deepEqual(extractFilesFromMessage(msg), [
+    assert.deepEqual(extractFilesFromMessage({ content, toolOutputs }), [
       {
         name: 'btc_klines.csv',
         url: '/api/v1/sessions/s1/files/btc_klines.csv',
@@ -65,25 +67,45 @@ describe('content-parser', () => {
     ]);
   });
 
-  it('deterministically assigns standalone charts at most once per chart URL', () => {
-    const blocks: MessageBlock[] = [
-      {
-        type: 'text',
-        content: 'Overview:\n```json\n{"status": "ok"}\n```',
-      },
-      {
-        type: 'text',
-        content: 'Follow-up commentary.',
-      },
-    ];
+  it('closes unclosed markdown fences, inline code, and bold markers during streaming', () => {
+    assert.equal(stabilizeStreamingMarkdown('```ts\nconst x = 1;'), '```ts\nconst x = 1;\n```');
+    assert.equal(stabilizeStreamingMarkdown('Use `myFunc'), 'Use `myFunc`');
+    assert.equal(stabilizeStreamingMarkdown('This is **important'), 'This is **important**');
+    const balanced = '```ts\nconst x = 1;\n```\n\nAll **good** with `code`.';
+    assert.equal(stabilizeStreamingMarkdown(balanced), balanced);
+  });
 
-    const plan = buildChartPlacementPlan(blocks, [
-      '/api/v1/sessions/s1/files/chart_1.png?user_id=alice',
-    ]);
-    assert.deepEqual(plan.beforeSegmentCharts.get('0:1'), [
-      '/api/v1/sessions/s1/files/chart_1.png?user_id=alice',
-    ]);
-    assert.equal(plan.afterBlockCharts.size, 0);
-    assert.deepEqual(plan.trailingCharts, []);
+  it('extracts multi-provider reasoning parts with strict deduplication priority', () => {
+    // Priority 1: structured content blocks beat additional_kwargs (no duplication)
+    assert.deepEqual(
+      extractReasoningParts([{ type: 'thinking', thinking: '<think>Block thought</think>' }], {
+        reasoning_content: 'Kwargs duplicate',
+      }),
+      ['Block thought']
+    );
+
+    // LangChain v1 reasoning + OpenAI Responses summary blocks
+    assert.deepEqual(
+      extractReasoningParts([
+        { type: 'reasoning', reasoning: 'LC v1 reasoning' },
+        { type: 'reasoning', summary: [{ type: 'summary_text', text: 'Responses summary' }] },
+      ]),
+      ['LC v1 reasoning', 'Responses summary']
+    );
+
+    // Gemini thought-flagged text block
+    assert.deepEqual(
+      extractReasoningParts([{ type: 'text', text: 'Gemini internal step', thought: true }]),
+      ['Gemini internal step']
+    );
+
+    // Priority 2: fallback to additional_kwargs stops at first matching key
+    assert.deepEqual(
+      extractReasoningParts('plain answer', {
+        reasoning_content: 'Primary kw reasoning',
+        reasoning: 'Secondary kw duplicate',
+      }),
+      ['Primary kw reasoning']
+    );
   });
 });

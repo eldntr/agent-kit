@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { AutomationTriggerSource } from '../db/automation-repo';
-import { logger } from '../observability/logger';
+import { logger } from '../logger';
 import { getRedisClient, isRedisConfigured, redisKey } from './client';
 
 export interface AutomationJobPayload {

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { deleteSessionUseCase } from '@/server/use-cases/chat/delete-session';
 import { resolveRequestAuth } from '@/server/http/auth';
 import { ChatSessionRepository } from '@/infra/db/chat-repo';
+import { getPendingInterruptsForThread } from '@/infra/db/checkpointer';
 import { withApiHandler } from '@/server/http/api-handler';
 import { parseJsonBody, updateSessionSchema } from '@/server/http/validation';
 
@@ -18,10 +19,15 @@ export async function GET(req: NextRequest, context: { params: Promise<{ session
       return NextResponse.json({ detail: 'Session not found' }, { status: 404 });
     }
 
-    const messages = await ChatSessionRepository.getMessages(sessionId);
+    const [messages, pending_approvals] = await Promise.all([
+      ChatSessionRepository.getMessages(sessionId),
+      getPendingInterruptsForThread(sessionId),
+    ]);
+
     return NextResponse.json({
       session,
       messages,
+      pending_approvals,
     });
   });
 }

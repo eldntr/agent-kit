@@ -3,7 +3,7 @@ import { getSchedulerStatus } from '@/server/workers/cron-scheduler';
 import { getAppBranding } from '@/infra/config/app-manifest';
 import { getDb } from '@/infra/db/connection';
 import { withApiHandler } from '@/server/http/api-handler';
-import { logger } from '@/infra/observability/logger';
+import { logger } from '@/infra/logger';
 import { isRedisConfigured, pingRedis } from '@/infra/redis/client';
 import { SANDBOX_ENGINE } from '@/infra/sandbox/runner';
 

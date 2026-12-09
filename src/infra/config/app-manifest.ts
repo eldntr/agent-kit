@@ -1,8 +1,8 @@
-import { clearBrandingManifestCache } from './manifest/branding-loader';
-import { clearToolsManifestCache } from './manifest/tools-loader';
-import { clearManifestWarnings } from './manifest/yaml-utils';
+import { clearBrandingManifestCache } from './branding-loader';
+import { clearToolsManifestCache } from './tools-loader';
+import { clearManifestWarnings } from './yaml-utils';
 
-export { getConfigDir, type ManifestEnv } from './manifest/yaml-utils';
+export { getConfigDir, type ManifestEnv } from './yaml-utils';
 export {
   type AppManifest,
   type AppRuntimeDefaults,
@@ -11,7 +11,8 @@ export {
   loadAppBranding,
   loadAppManifest,
   type ManifestApprovalMode,
-} from './manifest/branding-loader';
+  type ManifestLlmProvider,
+} from './branding-loader';
 export {
   applyToolOverrides,
   type BuiltInToolOverride,
@@ -22,7 +23,7 @@ export {
   getBuiltInToolsConfig,
   loadBuiltInToolsConfig,
   type ToolParamType,
-} from './manifest/tools-loader';
+} from './tools-loader';
 
 /**
  * Clears cached YAML manifest state (intended for tests).

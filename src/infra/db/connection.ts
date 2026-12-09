@@ -1,6 +1,6 @@
 import { type Db, MongoClient } from 'mongodb';
 import { appConfig } from '../config/env';
-import { logger } from '../observability/logger';
+import { logger } from '../logger';
 import { runPendingMigrations } from './migrations';
 import { seedInitialData } from './seed';
 
@@ -69,6 +69,10 @@ async function getConnectedClient(): Promise<MongoClient> {
   }
 
   return global._mongoClientPromise;
+}
+
+export async function getMongoClient(): Promise<MongoClient> {
+  return getConnectedClient();
 }
 
 export async function getDb(): Promise<Db> {

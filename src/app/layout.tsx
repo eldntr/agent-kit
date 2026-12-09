@@ -1,7 +1,7 @@
 import './globals.css';
 import type React from 'react';
 import type { Metadata, Viewport } from 'next';
-import { AppBrandingProvider } from '../client/context/AppBrandingContext';
+import { AppBrandingProvider } from '../client/shell/AppBrandingContext';
 import { getAppBranding } from '../infra/config/app-manifest';
 
 export const dynamic = 'force-dynamic';

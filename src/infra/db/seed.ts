@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import crypto from 'crypto';
-import { getDefaultModelId } from '../llm-providers/openai-client';
+import { getDefaultModelId } from '../llm-providers/langchain-model-factory';
 import {
   getSeedsDir,
   loadAutomationSeeds,

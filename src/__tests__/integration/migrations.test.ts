@@ -96,10 +96,10 @@ function createInMemoryMongoDb() {
 }
 
 describe('MongoDB versioned migrations runner', () => {
-  it('applies 001, 002 & 003 migrations across collections, stays idempotent, and rolls back cleanly', async () => {
+  it('applies 001..003 migrations across collections, stays idempotent, and rolls back cleanly', async () => {
     const { db, collections } = createInMemoryMongoDb();
 
-    // First run applies 001_initial_indexes, 002_query_indexes, and 003_architecture_and_canonical_users
+    // First run applies 001..003
     const firstRun = await runPendingMigrations(db, ALL_MIGRATIONS);
     assert.deepEqual(firstRun.applied, [
       '001_initial_indexes',
@@ -141,7 +141,7 @@ describe('MongoDB versioned migrations runner', () => {
       '003_architecture_and_canonical_users',
     ]);
 
-    // Rollback 003, then 002, then 001
+    // Rollback 003, 002, then 001
     const rollback3 = await rollbackLastMigration(db, ALL_MIGRATIONS);
     assert.equal(rollback3.rolledBack, '003_architecture_and_canonical_users');
     assert.equal(

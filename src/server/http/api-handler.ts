@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import { appConfig } from '../../infra/config/env';
-import { logger, runWithRequestContext } from '../../infra/observability/logger';
+import { logger, runWithRequestContext } from '../../infra/logger';
 import { isRedisConfigured } from '../../infra/redis/client';
 import { checkDistributedRateLimit } from '../../infra/redis/redis-rate-limit';
 import { extractTrustedClientIp, resolveRateLimitTier } from './rate-limit';

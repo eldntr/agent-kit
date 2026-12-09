@@ -5,6 +5,7 @@
 
 const PLAN_TOOLS = new Set(['manage_todos', 'activate_skill']);
 const SANDBOX_TOOLS = new Set(['run_python_sandbox', 'run_linux_sandbox']);
+const WEB_TOOLS = new Set(['serp_search', 'web_fetch', 'web_search']);
 const MEMORY_TOOLS = new Set([
   'remember_in_session',
   'forget_in_session',
@@ -12,6 +13,7 @@ const MEMORY_TOOLS = new Set([
   'search_user_memory',
   'delete_user_memory',
 ]);
+const SINGLE_SHOT_DOMAINS = new Set(['plan', 'sandbox', 'search', 'web', 'delegate']);
 
 export function getToolDomain(toolName: string, toolDomains?: ReadonlyMap<string, string>): string {
   const lower = (toolName || '').trim().toLowerCase();
@@ -20,7 +22,7 @@ export function getToolDomain(toolName: string, toolDomains?: ReadonlyMap<string
 
   if (PLAN_TOOLS.has(lower)) return 'plan';
   if (SANDBOX_TOOLS.has(lower)) return 'sandbox';
-  if (lower === 'serp_search' || lower === 'web_fetch' || lower === 'web_search') return 'web';
+  if (WEB_TOOLS.has(lower)) return 'web';
   if (MEMORY_TOOLS.has(lower)) return 'memory';
   if (lower === 'delegate_subagent') return 'delegate';
 
@@ -43,8 +45,7 @@ export function selectSingleStageToolBatch<T extends { name: string }>(
     return { activeBatch: rawCalls, droppedCount: 0 };
   }
   const firstDomain = getToolDomain(rawCalls[0].name, toolDomains);
-  const singleShotDomains = new Set(['plan', 'sandbox', 'search', 'web', 'delegate']);
-  const maxPerStage = singleShotDomains.has(firstDomain) ? 1 : 2;
+  const maxPerStage = SINGLE_SHOT_DOMAINS.has(firstDomain) ? 1 : 2;
 
   const activeBatch: T[] = [];
   for (const tc of rawCalls) {

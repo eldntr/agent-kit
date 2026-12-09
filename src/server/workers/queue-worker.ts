@@ -1,7 +1,7 @@
 import { AutomationRepository } from '../../infra/db/automation-repo';
 import { closeDb } from '../../infra/db/connection';
 import { closeAllMcpConnections } from '../../infra/llm-providers/mcp-client-manager';
-import { logger } from '../../infra/observability/logger';
+import { logger } from '../../infra/logger';
 import { closeRedisClients } from '../../infra/redis/client';
 import { type AutomationJobPayload, consumeAutomationJobs } from '../../infra/redis/job-queue';
 import { executeAutomationRun } from '../use-cases/automations/run-automation';

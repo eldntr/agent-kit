@@ -1,26 +1,12 @@
 import crypto from 'node:crypto';
+import { CronExpressionParser } from 'cron-parser';
 import { appConfig } from '../../infra/config/env';
 import { AutomationRepository } from '../../infra/db/automation-repo';
 import { closeDb, getDb } from '../../infra/db/connection';
-import { logger } from '../../infra/observability/logger';
+import { logger } from '../../infra/logger';
 import { closeRedisClients, getRedisClient, redisKey } from '../../infra/redis/client';
 import { enqueueAutomationJob, isQueueWorkerMode } from '../../infra/redis/job-queue';
 import { executeAutomationRun } from '../use-cases/automations/run-automation';
-
-interface CronFieldSpec {
-  min: number;
-  max: number;
-  isWildcard: boolean;
-  values: Set<number>;
-}
-
-const CRON_FIELD_LIMITS: Array<{ min: number; max: number }> = [
-  { min: 0, max: 59 },
-  { min: 0, max: 23 },
-  { min: 1, max: 31 },
-  { min: 1, max: 12 },
-  { min: 0, max: 6 },
-];
 
 const LUA_RELEASE_LOCK = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -29,94 +15,18 @@ end
 return 0
 `;
 
-function parseCronToken(token: string, min: number, max: number, isDow: boolean): number[] | null {
-  const clean = token.trim();
-  if (!clean) return null;
-
-  const [rangePart, stepPart] = clean.split('/');
-  if (clean.split('/').length > 2) return null;
-
-  const step = stepPart === undefined ? 1 : Number(stepPart);
-  if (!Number.isInteger(step) || step <= 0) return null;
-
-  let start = min;
-  let end = max;
-
-  if (rangePart !== '*') {
-    if (rangePart.includes('-')) {
-      const bounds = rangePart.split('-');
-      if (bounds.length !== 2) return null;
-      const rawStart = Number(bounds[0]);
-      const rawEnd = Number(bounds[1]);
-      if (!Number.isInteger(rawStart) || !Number.isInteger(rawEnd)) return null;
-      start = isDow && rawStart === 7 ? 0 : rawStart;
-      end = isDow && rawEnd === 7 ? 6 : rawEnd;
-      if (start > end) return null;
-    } else {
-      const exact = Number(rangePart);
-      if (!Number.isInteger(exact)) return null;
-      const normalized = isDow && exact === 7 ? 0 : exact;
-      if (normalized < min || normalized > max) return null;
-      if (stepPart === undefined) return [normalized];
-      start = normalized;
-      end = max;
-    }
-  }
-
-  if (start < min || end > max) return null;
-
-  const out: number[] = [];
-  for (let v = start; v <= end; v += step) {
-    out.push(v);
-  }
-  return out;
-}
-
-function parseCronField(
-  field: string,
-  min: number,
-  max: number,
-  isDow: boolean
-): CronFieldSpec | null {
-  const clean = field.trim();
-  if (!clean) return null;
-
-  const values = new Set<number>();
-  for (const part of clean.split(',')) {
-    const parsed = parseCronToken(part, min, max, isDow);
-    if (!parsed || parsed.length === 0) return null;
-    for (const v of parsed) values.add(v);
-  }
-
-  return {
-    min,
-    max,
-    isWildcard: clean === '*',
-    values,
-  };
-}
-
-function parseCronExpression(expr: string): CronFieldSpec[] | null {
-  const parts = String(expr || '')
-    .trim()
-    .split(/\s+/);
-  if (parts.length !== 5) return null;
-
-  const specs: CronFieldSpec[] = [];
-  for (let i = 0; i < 5; i += 1) {
-    const limits = CRON_FIELD_LIMITS[i];
-    const parsed = parseCronField(parts[i], limits.min, limits.max, i === 4);
-    if (!parsed) return null;
-    specs.push(parsed);
-  }
-  return specs;
-}
-
 /**
  * Returns true if `expr` is a valid standard 5-field cron expression (`min hour dom mon dow`).
  */
 export function isValidCronExpression(expr: string): boolean {
-  return parseCronExpression(expr) !== null;
+  const trimmed = String(expr || '').trim();
+  if (trimmed.split(/\s+/).length !== 5) return false;
+  try {
+    CronExpressionParser.parse(trimmed, { tz: 'UTC' });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -127,26 +37,18 @@ export function matchesCronExpression(
   date: Date = new Date(),
   useUtc = true
 ): boolean {
-  const specs = parseCronExpression(expr);
-  if (!specs) return false;
-
-  const minute = useUtc ? date.getUTCMinutes() : date.getMinutes();
-  const hour = useUtc ? date.getUTCHours() : date.getHours();
-  const dom = useUtc ? date.getUTCDate() : date.getDate();
-  const month = (useUtc ? date.getUTCMonth() : date.getMonth()) + 1;
-  const dow = useUtc ? date.getUTCDay() : date.getDay();
-
-  const [minSpec, hourSpec, domSpec, monSpec, dowSpec] = specs;
-
-  if (!minSpec.values.has(minute)) return false;
-  if (!hourSpec.values.has(hour)) return false;
-  if (!monSpec.values.has(month)) return false;
-
-  if (!domSpec.isWildcard && !dowSpec.isWildcard) {
-    return domSpec.values.has(dom) || dowSpec.values.has(dow);
+  const trimmed = String(expr || '').trim();
+  if (trimmed.split(/\s+/).length !== 5) return false;
+  try {
+    const minuteStart = new Date(Math.floor(date.getTime() / 60_000) * 60_000);
+    const interval = CronExpressionParser.parse(trimmed, {
+      currentDate: new Date(minuteStart.getTime() - 1000),
+      tz: useUtc ? 'UTC' : undefined,
+    });
+    return interval.next().toDate().getTime() === minuteStart.getTime();
+  } catch {
+    return false;
   }
-
-  return domSpec.values.has(dom) && dowSpec.values.has(dow);
 }
 
 /**

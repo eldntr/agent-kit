@@ -3,7 +3,7 @@ import type { NextRequest, NextResponse } from 'next/server';
 import { appConfig } from '../../infra/config/env';
 import { ApiKeysRepository } from '../../infra/db/auth-repo';
 import { getDb } from '../../infra/db/connection';
-import { setRequestLogFields } from '../../infra/observability/logger';
+import { setRequestLogFields } from '../../infra/logger';
 import { getRedisClient, redisKey } from '../../infra/redis/client';
 
 export const SESSION_COOKIE_NAME = 'agent_kit_session';

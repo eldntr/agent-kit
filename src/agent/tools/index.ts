@@ -22,6 +22,7 @@ import {
 } from './types';
 import { buildSerpFallbackTool, buildWebTools } from './web-tools';
 
+export { toLangChainTools, type RegisteredToolMeta } from './langchain-tools';
 export { getCustomToolProviders, registerToolProvider, unregisterToolProvider };
 export { isToolExecutionEnvelope };
 export type {

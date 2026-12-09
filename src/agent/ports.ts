@@ -1,3 +1,6 @@
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { BaseMessage } from '@langchain/core/messages';
+import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import {
   type ApprovalPolicyConfig,
   type ArtifactRef,
@@ -5,7 +8,7 @@ import {
   DEFAULT_APPROVAL_POLICY,
   type ToolAnnotationsHint,
 } from '../shared';
-import type { ApprovalDecision, ApprovalMode } from './policy/approval-policy';
+import type { ApprovalMode } from './policy/approval-policy';
 
 export interface SessionStorePort {
   getSession(sessionId: string): Promise<any | null>;
@@ -94,33 +97,28 @@ export interface ArtifactServicePort {
   publishSessionArtifact(params: PublishArtifactParams): Promise<ArtifactRef>;
 }
 
-export interface LlmCompletionRequest {
+export interface LlmModelRequest {
   model: string;
-  fallbackModels?: ReadonlyArray<string>;
-  messages: any[];
-  tools?: any[];
   temperature?: number;
   maxTokens?: number;
-  signal?: AbortSignal;
   maxRetries?: number;
-  baseDelayMs?: number;
-  onStatus?: (message: string) => void;
+  streaming?: boolean;
 }
 
-export interface LlmStreamPort {
+export interface LlmPort {
   getDefaultModelId(): string;
-  streamCompletion(req: LlmCompletionRequest): Promise<{
-    stream: AsyncIterable<any>;
-    modelUsed: string;
-    fallbackUsed: boolean;
-  }>;
+  createChatModel(req: LlmModelRequest): BaseChatModel;
   completeOnce?(req: {
     model: string;
-    messages: any[];
+    messages: BaseMessage[];
     maxTokens?: number;
     temperature?: number;
     signal?: AbortSignal;
   }): Promise<string>;
+}
+
+export interface CheckpointerPort {
+  getSaver(): Promise<BaseCheckpointSaver>;
 }
 
 export interface McpToolDescriptor {
@@ -141,17 +139,6 @@ export interface McpToolsPort {
     args: Record<string, any>,
     signal?: AbortSignal
   ): Promise<any>;
-}
-
-export interface ApprovalBrokerPort {
-  createPendingApproval(params: {
-    userId: string;
-    sessionId: string;
-    tool: string;
-    input: Record<string, unknown>;
-    signal?: AbortSignal;
-    timeoutMs?: number;
-  }): { approvalId: string; promise: Promise<ApprovalDecision> };
 }
 
 export interface SandboxExecPort {
@@ -182,7 +169,11 @@ export interface OutboundGuardPort {
 }
 
 export interface AgentRuntimeConfig {
+  serviceName: string;
   maxIterations: number;
+  subagentMaxIterations: number;
+  subagentMaxDepth: number;
+  maxTemperature: number;
   maxContextMessages: number;
   maxContextTokens: number;
   compactKeepRecent: number;
@@ -197,7 +188,11 @@ export interface AgentRuntimeConfig {
 }
 
 export const DEFAULT_AGENT_RUNTIME_CONFIG: AgentRuntimeConfig = {
+  serviceName: 'agent-kit',
   maxIterations: 15,
+  subagentMaxIterations: 8,
+  subagentMaxDepth: 1,
+  maxTemperature: 1.5,
   maxContextMessages: 40,
   maxContextTokens: 28_000,
   compactKeepRecent: 12,
@@ -217,9 +212,9 @@ export interface AgentRuntimePorts {
   prompts: PromptStorePort;
   skills: SkillStorePort;
   artifacts: ArtifactServicePort;
-  llm: LlmStreamPort;
+  llm: LlmPort;
   mcp: McpToolsPort;
-  approval: ApprovalBrokerPort;
+  checkpointer?: CheckpointerPort;
   sandbox: SandboxExecPort;
   services: ServiceCatalogPort;
   outboundGuard: OutboundGuardPort;
